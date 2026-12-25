@@ -11,6 +11,14 @@ export function formatDate(value) {
   return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric' }).format(d);
 }
 
+// formatDateTime adds the time, for lists where the hour matters.
+export function formatDateTime(value) {
+  const d = new Date(value || NaN);
+  if (Number.isNaN(d.getTime())) return '—';
+  const locale = getLanguage() === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB';
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(d);
+}
+
 export function num(v) {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;

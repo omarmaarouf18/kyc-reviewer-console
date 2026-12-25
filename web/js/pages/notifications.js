@@ -12,7 +12,7 @@
 
 import { api, isUnauthorized, readError } from '../core/api.js';
 import { show, hide, el, badge } from '../core/dom.js';
-import { upper } from '../core/format.js';
+import { formatDateTime } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
 import state from '../core/state.js';
 import { tableController, changePage } from '../core/ui/table.js';
@@ -301,7 +301,7 @@ export async function loadNotifications() {
     renderRow: sendRow,
   });
 
-  table.updatePagination({ items: sends.length, total: st.total, page: st.page, limit: st.limit, countNoun: 'sends' });
+  table.updatePagination({ items: sends.length, total: st.total, page: st.page, limit: st.limit });
 }
 
 function sendRow(send) {
@@ -313,7 +313,7 @@ function sendRow(send) {
 
   const createdTd = document.createElement('td');
   createdTd.className = 'muted small';
-  createdTd.textContent = send.created_at ? new Date(send.created_at).toLocaleString() : '—';
+  createdTd.textContent = formatDateTime(send.created_at);
   tr.appendChild(createdTd);
 
   const reviewerTd = document.createElement('td');
@@ -331,7 +331,7 @@ function sendRow(send) {
 
   const statusTd = document.createElement('td');
   const status = send.status || '';
-  statusTd.appendChild(badge(STATUS_BADGES[status] || 'badge-pending', t(`notifications.status.${status}`) || upper(status)));
+  statusTd.appendChild(badge(STATUS_BADGES[status] || 'badge-pending', t(`notifications.status.${status}`)));
   tr.appendChild(statusTd);
 
   const deliveryTd = document.createElement('td');
@@ -497,7 +497,7 @@ export async function dryRunNotification() {
       body: JSON.stringify(body),
     });
     if (!res.ok) {
-      const message = await readError(res, 'Dry run failed');
+      const message = await readError(res, t('label.failed'));
       showSendError(t('notifications.result.failed', { error: message }));
       return;
     }
@@ -506,7 +506,7 @@ export async function dryRunNotification() {
     showSendResult(t('notifications.result.dryRun', { size }));
   } catch (e) {
     if (isUnauthorized(e)) return;
-    showSendError(t('notifications.result.failed', { error: e.message || 'Network error' }));
+    showSendError(t('notifications.result.failed', { error: e.message || t('label.network') }));
   }
 }
 
@@ -571,7 +571,7 @@ export async function sendNotification() {
     loadNotifications();
   } catch (e) {
     if (isUnauthorized(e)) return;
-    showSendError(t('notifications.result.failed', { error: e.message || 'Network error' }));
+    showSendError(t('notifications.result.failed', { error: e.message || t('label.network') }));
   } finally {
     if (submit) {
       submit.disabled = false;
@@ -609,8 +609,8 @@ export async function openSendDetail(id) {
 
   const rows = [
     [t('notifications.detail.id'), send.id],
-    [t('notifications.detail.created'), send.created_at ? new Date(send.created_at).toLocaleString() : null],
-    [t('notifications.detail.updated'), send.updated_at ? new Date(send.updated_at).toLocaleString() : null],
+    [t('notifications.detail.created'), send.created_at ? formatDateTime(send.created_at) : null],
+    [t('notifications.detail.updated'), send.updated_at ? formatDateTime(send.updated_at) : null],
     [t('notifications.detail.reviewer'), send.reviewer_id],
     [t('notifications.detail.reason'), send.reason],
     [t('notifications.detail.audience'), audienceLabel(send.audience)],

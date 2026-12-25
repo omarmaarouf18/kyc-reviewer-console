@@ -2,6 +2,8 @@
 // pagination controls. Keeps the calm-table look consistent across pages.
 
 import { el } from '../dom.js';
+import { t } from '../i18n.js';
+import '../labels.js';
 
 // createTableController binds a <table> tbody plus its pagination controls.
 //   rows:  any[...] (already fetched page of data)
@@ -42,10 +44,10 @@ export function tableController({ tbody, countText, pageInfo, prevBtn, nextBtn }
 
   // updatePagination refreshes the "Showing X of Y" text, page indicator and
   // prev/next buttons from { items, total, page, limit }.
-  function updatePagination({ items, total, page, limit, countNoun }) {
+  function updatePagination({ items, total, page, limit }) {
     const totalPages = Math.max(1, Math.ceil(total / limit));
-    if (pageInfo) pageInfo.textContent = `Page ${page} of ${totalPages}`;
-    if (countText) countText.textContent = `Showing ${items} of ${total} ${countNoun || ''}`.trim();
+    if (pageInfo) pageInfo.textContent = t('label.page', { page, pages: totalPages });
+    if (countText) countText.textContent = t('label.showing', { items, total });
     if (prevBtn) prevBtn.disabled = page <= 1;
     if (nextBtn) nextBtn.disabled = page >= totalPages;
   }

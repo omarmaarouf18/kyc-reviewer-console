@@ -8,8 +8,9 @@
 
 import { api, isUnauthorized, readError } from '../core/api.js';
 import { badge, el, show, hide, detailRow } from '../core/dom.js';
-import { num, upper } from '../core/format.js';
+import { num, formatDateTime } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
+import { label } from '../core/labels.js';
 import { can } from '../core/roles.js';
 import state from '../core/state.js';
 import { tableController, changePage } from '../core/ui/table.js';
@@ -18,6 +19,7 @@ import { toast } from '../core/ui/toast.js';
 
 addTranslations('disputes', {
   ar: {
+    job: 'مهمة #{id}',
     title: 'النزاعات والمطابقة',
     refresh: 'تحديث',
     empty: 'لا توجد مهام بانتظار مطابقة الضمان.',
@@ -54,6 +56,7 @@ addTranslations('disputes', {
       status: 'الحالة',
       service: 'الخدمة',
       distances: 'المحجوز مقابل المسافة المقطوعة',
+      distancesText: 'المحجوز {booked} كم، المقطوع {actual} كم ({ratio}%)، {count} نقطة',
       escrow: 'الضمان المحجوز',
       actualAmount: 'المبلغ الفعلي',
       paymentMethod: 'طريقة الدفع',
@@ -67,6 +70,7 @@ addTranslations('disputes', {
     },
   },
   en: {
+    job: 'Job #{id}',
     title: 'Disputes & Escrow Reconciliation',
     refresh: 'Refresh',
     empty: 'No jobs pending escrow reconciliation.',
@@ -103,6 +107,7 @@ addTranslations('disputes', {
       status: 'Status',
       service: 'Service',
       distances: 'Booked vs Tracked',
+      distancesText: '{booked} km booked, {actual} km tracked ({ratio}%), {count} waypoints',
       escrow: 'Locked Escrow',
       actualAmount: 'Actual amount',
       paymentMethod: 'Payment Method',
@@ -163,7 +168,7 @@ export async function loadReconciliation() {
     renderRow: disputeRow,
   });
 
-  table.updatePagination({ items: disputes.length, total: st.total, page: st.page, limit: st.limit, countNoun: 'disputed jobs' });
+  table.updatePagination({ items: disputes.length, total: st.total, page: st.page, limit: st.limit });
 }
 
 function disputeRow(d) {
@@ -171,10 +176,10 @@ function disputeRow(d) {
 
   // Job (the user-service queue item carries no addresses or category)
   const jobTd = document.createElement('td');
-  jobTd.appendChild(el('strong', '', `Job #${String(d.id).slice(-8)}`));
+  jobTd.appendChild(el('strong', '', t('disputes.job', { id: String(d.id).slice(-8) })));
   jobTd.appendChild(document.createElement('br'));
   if (d.created_at) {
-    jobTd.appendChild(el('span', 'muted small', new Date(d.created_at).toLocaleString()));
+    jobTd.appendChild(el('span', 'muted small', formatDateTime(d.created_at)));
     jobTd.appendChild(document.createElement('br'));
   }
   jobTd.appendChild(el('code', 'id-tag', d.id));
@@ -206,13 +211,13 @@ function disputeRow(d) {
 
   // Payment
   const payTd = document.createElement('td');
-  payTd.appendChild(badge(d.payment_method === 'cod' ? 'badge-cod' : 'badge-wallet', upper(d.payment_method, 'wallet')));
+  payTd.appendChild(badge(d.payment_method === 'cod' ? 'badge-cod' : 'badge-wallet', label('payment', d.payment_method || 'wallet')));
   tr.appendChild(payTd);
 
   // Flag Reason
   const flagTd = document.createElement('td');
   flagTd.className = 'small';
-  flagTd.textContent = d.reconciliation_reason || d.reconciliation_note || 'under_distance_mismatch';
+  flagTd.textContent = d.reconciliation_reason || d.reconciliation_note || '—';
   tr.appendChild(flagTd);
 
   // Action
@@ -243,19 +248,19 @@ export function openResolveDisputeDialog(dispute) {
   // row is omitted when its value is absent rather than rendered as
   // "undefined" or a made-up default.
   const rows = [
-    [t('disputes.detail.status'), dispute.status, 'code'],
+    [t('disputes.detail.status'), dispute.status ? t(`jobs.status.${dispute.status}`) : null],
     [t('disputes.detail.service'), dispute.service_id, 'code'],
-    [t('disputes.detail.distances'), `${booked.toFixed(1)} km vs ${actual.toFixed(1)} km (${ratio}%), ${num(dispute.waypoints_count)} waypoints`],
+    [t('disputes.detail.distances'), t('disputes.detail.distancesText', { booked: booked.toFixed(1), actual: actual.toFixed(1), ratio, count: num(dispute.waypoints_count) })],
     [t('disputes.detail.escrow'), `${num(dispute.locked_escrow_amount).toFixed(2)} EGP`],
     [t('disputes.detail.actualAmount'), dispute.actual_amount ? `${num(dispute.actual_amount).toFixed(2)} EGP` : null],
-    [t('disputes.detail.paymentMethod'), dispute.payment_method ? upper(dispute.payment_method) : null],
+    [t('disputes.detail.paymentMethod'), dispute.payment_method ? label('payment', dispute.payment_method) : null],
     [t('disputes.detail.owner'), dispute.owner_id, 'code'],
     [t('disputes.detail.courier'), dispute.employee_id, 'code'],
     [t('disputes.detail.customer'), dispute.customer_id, 'code'],
     [t('disputes.detail.flagReason'), dispute.reconciliation_reason, 'em'],
     [t('disputes.detail.flagNote'), dispute.reconciliation_note, 'em'],
-    [t('disputes.detail.created'), dispute.created_at ? new Date(dispute.created_at).toLocaleString() : null, 'span'],
-    [t('disputes.detail.updated'), dispute.updated_at ? new Date(dispute.updated_at).toLocaleString() : null, 'span'],
+    [t('disputes.detail.created'), dispute.created_at ? formatDateTime(dispute.created_at) : null, 'span'],
+    [t('disputes.detail.updated'), dispute.updated_at ? formatDateTime(dispute.updated_at) : null, 'span'],
   ];
   for (const [label, value, tag] of rows) {
     if (value !== undefined && value !== null && value !== '') detailsEl.appendChild(detailRow(label, value, tag));
@@ -298,7 +303,7 @@ export async function submitResolveDispute() {
     });
 
     if (!res.ok) {
-      const msg = await readError(res, 'Dispute resolution failed');
+      const msg = await readError(res, t('label.failed'));
       const err = document.getElementById('resolve-dispute-error');
       if (err) {
         err.textContent = msg;
@@ -313,7 +318,7 @@ export async function submitResolveDispute() {
     loadReconciliation();
   } catch (e) {
     if (isUnauthorized(e)) return;
-    const msg = t('disputes.resolve.failed', { error: e.message || 'Network error' });
+    const msg = t('disputes.resolve.failed', { error: e.message || t('label.network') });
     const err = document.getElementById('resolve-dispute-error');
     if (err) {
       err.textContent = msg;

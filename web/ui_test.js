@@ -38,7 +38,7 @@ test('dispute dialog shows only fields the queue item has', async () => {
   assert.doesNotMatch(text, /undefined|\(none\)|Route|Category|→/);
   assert.doesNotMatch(text, /Assigned Courier/, 'no courier row without employee_id');
   assert.match(text, /Service: svc-1/);
-  assert.match(text, /10\.0 km vs 4\.0 km \(40%\), 3 waypoints/);
+  assert.match(text, /10\.0 km booked, 4\.0 km tracked \(40%\), 3 waypoints/);
   assert.match(text, /Locked Escrow: 120\.50 EGP/);
   assert.match(text, /Customer: cust-1/);
   assert.match(text, /Flag Reason: under_distance_mismatch/);

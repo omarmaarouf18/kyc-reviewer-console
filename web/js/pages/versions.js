@@ -10,6 +10,7 @@
 
 import { api, isUnauthorized } from '../core/api.js';
 import { show, hide, el } from '../core/dom.js';
+import { formatDateTime } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
 import { openDialog, closeDialog } from '../core/ui/dialog.js';
 import { toast } from '../core/ui/toast.js';
@@ -126,7 +127,7 @@ export async function loadVersions() {
     ['versions.fields.minimum', policy.minimum_supported_version || '—'],
     ['versions.fields.enforce', policy.enforce_minimum_version ? t('versions.enforced') : t('versions.notEnforced')],
     ['versions.fields.revision', policy.revision === undefined || policy.revision === null ? '—' : String(policy.revision)],
-    ['versions.fields.updated', policy.updated_at ? new Date(policy.updated_at).toLocaleString() : '—'],
+    ['versions.fields.updated', formatDateTime(policy.updated_at)],
   ];
   for (const [labelKey, value] of fields) {
     const cell = el('div', 'version-cell');
@@ -229,7 +230,7 @@ export async function submitVersionUpdate() {
   } catch (e) {
     if (isUnauthorized(e)) return;
     const err = document.getElementById('version-update-error');
-    const msg = t('versions.dialog.failed', { error: e.message || 'Network error' });
+    const msg = t('versions.dialog.failed', { error: e.message || t('label.network') });
     if (err) {
       err.textContent = msg;
       show(err);

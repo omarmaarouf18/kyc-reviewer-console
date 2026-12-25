@@ -49,7 +49,7 @@ test('clicking an account row opens the drawer with its details', async () => {
   const details = env.doc.getElementById('account-drawer-details').textContent;
   assert.match(details, /alice/);
   assert.match(details, /alice@example\.com/);
-  assert.match(details, /Owner/);
+  assert.match(details, /Business owner/);
   assert.match(details, /u-1/);
 });
 

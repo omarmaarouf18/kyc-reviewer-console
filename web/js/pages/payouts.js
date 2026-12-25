@@ -3,8 +3,9 @@
 
 import { api, isUnauthorized, readError } from '../core/api.js';
 import { badge, el, show, hide } from '../core/dom.js';
-import { num, upper } from '../core/format.js';
+import { num, formatDateTime } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
+import { label } from '../core/labels.js';
 import { reviewerRole } from '../core/roles.js';
 import state from '../core/state.js';
 import { tableController, changePage } from '../core/ui/table.js';
@@ -43,6 +44,8 @@ addTranslations('payouts', {
     },
     rejectDialog: {
       title: 'رفض طلب الصرف',
+      warning: 'المبلغ هيرجع لمحفظة التاجر.',
+      placeholder: 'مثلاً: بيانات الحساب غلط',
       target: 'طلب {id} • تاجر {tenant} • {amount} EGP',
       reason: 'سبب الرفض',
       submit: 'تأكيد الرفض',
@@ -83,6 +86,8 @@ addTranslations('payouts', {
     },
     rejectDialog: {
       title: 'Reject payout request',
+      warning: 'The amount goes back to the tenant wallet.',
+      placeholder: 'For example: wrong account details',
       target: 'Payout {id} • Tenant {tenant} • {amount} EGP',
       reason: 'Reason for rejection',
       submit: 'Confirm rejection',
@@ -136,7 +141,7 @@ export async function loadPayouts() {
     renderRow: payoutRow,
   });
 
-  table.updatePagination({ items: payouts.length, total: st.total, page: st.page, limit: st.limit, countNoun: 'requests' });
+  table.updatePagination({ items: payouts.length, total: st.total, page: st.page, limit: st.limit });
 
   hide(document.getElementById('payouts-error'));
 }
@@ -161,7 +166,7 @@ function payoutRow(p) {
 
   // Method
   const methodTd = document.createElement('td');
-  methodTd.textContent = p.payout_method || '—';
+  methodTd.textContent = label('payoutMethod', p.payout_method);
   // Only a masked account is shown: a service that still sends the full
   // number must not put it on the page.
   const account = String(p.account_details || '');
@@ -183,12 +188,12 @@ function payoutRow(p) {
   let badgeClass = 'badge-pending';
   if (p.status === 'paid' || p.status === 'approved') badgeClass = 'badge-paid';
   else if (p.status === 'rejected') badgeClass = 'badge-cancelled';
-  statusTd.appendChild(badge(badgeClass, upper(p.status, 'requested')));
+  statusTd.appendChild(badge(badgeClass, label('payout', p.status || 'requested')));
   tr.appendChild(statusTd);
 
   // Requested At
   const dateTd = document.createElement('td');
-  dateTd.textContent = p.created_at ? new Date(p.created_at).toLocaleString() : '—';
+  dateTd.textContent = formatDateTime(p.created_at);
   tr.appendChild(dateTd);
 
   // Action / Notes
@@ -283,7 +288,7 @@ export async function submitRejectPayout() {
       }),
     });
     if (!res.ok) {
-      throw new Error(await readError(res, 'Rejection failed'));
+      throw new Error(await readError(res, t('label.failed')));
     }
     closeDialog('reject-payout-modal');
     state.activeRejectPayout = null;

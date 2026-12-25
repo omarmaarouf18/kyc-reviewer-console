@@ -87,16 +87,16 @@ function addShellTranslations() {
   });
   i18n.addTranslations('shell', {
     ar: {
-      title: 'وحدة مراجعة الهوية',
-      tagline: 'الحوكمة والهوية والحسابات',
+      title: 'كونسول الإدارة',
+      tagline: 'خدمة العملاء والإدارة',
       signOut: 'تسجيل الخروج',
       tokenExpiry: 'رمز الدخول بتاعك هينتهي يوم {date}. اطلب من الأدمن يجدده قبلها.',
       tokenExpiryAdmin: 'رمز الدخول بتاعك هينتهي يوم {date}. جدده من صفحة فريق الكونسول.',
       identityFail: '',
     },
     en: {
-      title: 'Reviewer Console',
-      tagline: 'Identity & Account Governance',
+      title: 'Admin Console',
+      tagline: 'Support and management',
       signOut: 'Sign out',
       tokenExpiry: 'Your token expires on {date}. Ask an admin to renew it before then.',
       tokenExpiryAdmin: 'Your token expires on {date}. Renew it on the Console team page.',
@@ -105,19 +105,19 @@ function addShellTranslations() {
   });
   i18n.addTranslations('login', {
     ar: {
-      title: 'وحدة مراجعة الهوية',
-      subtitle: 'مراجعة KYC / KYB / KYE — للاستخدام الداخلي فقط',
-      token: 'رمز المراجع',
+      title: 'كونسول الإدارة',
+      subtitle: 'للاستخدام الداخلي فقط',
+      token: 'رمز الدخول',
       signIn: 'تسجيل الدخول',
-      invalidToken: 'رمز المراجع غير صالح.',
+      invalidToken: 'رمز الدخول مش صحيح.',
       signInFailed: 'فشل تسجيل الدخول: {error}',
     },
     en: {
-      title: 'Reviewer Console',
-      subtitle: 'KYC / KYB / KYE review — internal use only',
-      token: 'Reviewer token',
+      title: 'Admin Console',
+      subtitle: 'Internal use only',
+      token: 'Sign-in token',
       signIn: 'Sign in',
-      invalidToken: 'Invalid reviewer token.',
+      invalidToken: 'Invalid sign-in token.',
       signInFailed: 'Sign-in failed: {error}',
     },
   });
@@ -130,6 +130,11 @@ export function translateShell() {
   }
   for (const node of document.querySelectorAll('[data-i18n-placeholder]')) {
     node.placeholder = i18n.t(node.getAttribute('data-i18n-placeholder'));
+  }
+  // For controls without a visible label.
+  for (const node of document.querySelectorAll('[data-i18n-title]')) {
+    node.title = i18n.t(node.getAttribute('data-i18n-title'));
+    node.setAttribute('aria-label', node.title);
   }
 }
 

@@ -74,7 +74,7 @@ test('a queue row shows the tenant, requested plan, request date and owner conta
   const text = env.doc.getElementById('subscriptions-queue-table').textContent;
   assert.match(text, /Cairo Express Logistics/);
   assert.match(text, /tenant-cairo-express/);
-  assert.match(text, /PRO/);
+  assert.match(text, /Pro/);
   assert.match(text, /Moustafa Kamel/);
   assert.match(text, /@mkamel/);
   assert.match(text, /moustafa@cairoexpress\.com/);
@@ -128,7 +128,7 @@ test('switching to the all-subscriptions view loads the full list', async () => 
   assert.equal(env.doc.getElementById('subscriptions-queue-view').hidden, true);
   const text = env.doc.getElementById('subscriptions-table').textContent;
   assert.match(text, /tenant-giza/);
-  assert.match(text, /PAID/);
+  assert.match(text, /Paid/);
   assert.match(text, /rev-sarah-1/);
   assert.ok(calls.some((c) => c.url.startsWith('/api/subscriptions?')));
 });

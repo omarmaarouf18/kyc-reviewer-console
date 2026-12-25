@@ -13,8 +13,9 @@
 
 import { api, isUnauthorized, readError } from '../core/api.js';
 import { badge, el, show, hide } from '../core/dom.js';
-import { upper } from '../core/format.js';
+import { formatDate, formatDateTime } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
+import { label } from '../core/labels.js';
 import { can } from '../core/roles.js';
 import state from '../core/state.js';
 import { tableController, changePage } from '../core/ui/table.js';
@@ -23,6 +24,7 @@ import { toast } from '../core/ui/toast.js';
 
 addTranslations('subscriptions', {
   ar: {
+    search: 'معرف التاجر أو السبب',
     title: 'الاشتراكات',
     refresh: 'تحديث',
     filter: 'بحث',
@@ -80,6 +82,7 @@ addTranslations('subscriptions', {
       title: 'إلغاء الاشتراك',
       target: 'التاجر: {tenant} (الباقة النشطة)',
       reason: 'سبب الإلغاء',
+      warning: 'التاجر هيفقد مزايا الباقة المدفوعة على طول.',
       submit: 'تأكيد الإلغاء',
       close: 'إلغاء',
       required: 'سبب الإلغاء مطلوب.',
@@ -87,6 +90,7 @@ addTranslations('subscriptions', {
     },
   },
   en: {
+    search: 'Tenant ID or reason',
     title: 'Subscriptions',
     refresh: 'Refresh',
     filter: 'Filter',
@@ -144,6 +148,7 @@ addTranslations('subscriptions', {
       title: 'Revoke subscription plan',
       target: 'Tenant: {tenant} (Active plan)',
       reason: 'Revocation reason',
+      warning: 'The tenant loses the paid plan features at once.',
       submit: 'Confirm revocation',
       close: 'Cancel',
       required: 'A reason is required to revoke a subscription.',
@@ -210,7 +215,7 @@ export async function loadSubscriptionQueue() {
     renderRow: subscriptionQueueRow,
   });
 
-  table.updatePagination({ items: queue.length, total: st.total, page: st.page, limit: st.limit, countNoun: 'requests' });
+  table.updatePagination({ items: queue.length, total: st.total, page: st.page, limit: st.limit });
 }
 
 // subscriptionQueueRow renders one pending upgrade request.
@@ -224,16 +229,16 @@ function subscriptionQueueRow(s) {
   tr.appendChild(tenantTd);
 
   const planTd = document.createElement('td');
-  planTd.appendChild(badge(TIER_BADGES[s.tier] || 'badge-free', upper(s.requested_plan || s.tier, 'free')));
+  planTd.appendChild(badge(TIER_BADGES[s.tier] || 'badge-free', label('tier', s.requested_plan || s.tier || 'free')));
   if (s.status) {
     planTd.appendChild(document.createElement('br'));
-    planTd.appendChild(el('span', 'muted small', s.status));
+    planTd.appendChild(el('span', 'muted small', label('tier', s.status)));
   }
   tr.appendChild(planTd);
 
   const requestedTd = document.createElement('td');
   requestedTd.className = 'muted small';
-  requestedTd.textContent = s.requested_at ? new Date(s.requested_at).toLocaleString() : '—';
+  requestedTd.textContent = formatDateTime(s.requested_at);
   tr.appendChild(requestedTd);
 
   const contactTd = document.createElement('td');
@@ -253,7 +258,7 @@ function subscriptionQueueRow(s) {
   }
   if (contact.phone) {
     if (contactTd.childNodes.length) contactTd.appendChild(document.createElement('br'));
-    contactTd.appendChild(el('code', 'id-tag', contact.phone));
+    contactTd.appendChild(el('code', 'id-tag nowrap', contact.phone));
   }
   if (!contactTd.childNodes.length) contactTd.appendChild(el('span', 'muted', '—'));
   tr.appendChild(contactTd);
@@ -343,7 +348,7 @@ export async function loadSubscriptions() {
     renderRow: subscriptionRow,
   });
 
-  table.updatePagination({ items: subs.length, total: st.total, page: st.page, limit: st.limit, countNoun: 'subscriptions' });
+  table.updatePagination({ items: subs.length, total: st.total, page: st.page, limit: st.limit });
 }
 
 function subscriptionRow(s) {
@@ -358,17 +363,17 @@ function subscriptionRow(s) {
 
   // Tier Status
   const tierTd = document.createElement('td');
-  tierTd.appendChild(badge(TIER_BADGES[s.tier] || 'badge-free', upper(s.tier, 'free')));
+  tierTd.appendChild(badge(TIER_BADGES[s.tier] || 'badge-free', label('tier', s.tier || 'free')));
   tr.appendChild(tierTd);
 
   // Started At
   const startedTd = document.createElement('td');
-  startedTd.textContent = s.started_at ? new Date(s.started_at).toLocaleDateString() : '—';
+  startedTd.textContent = formatDate(s.started_at);
   tr.appendChild(startedTd);
 
   // Expires At
   const expiresTd = document.createElement('td');
-  expiresTd.textContent = s.expires_at ? new Date(s.expires_at).toLocaleDateString() : t('subscriptions.noExpiry');
+  expiresTd.textContent = s.expires_at ? formatDate(s.expires_at) : t('subscriptions.noExpiry');
   tr.appendChild(expiresTd);
 
   // Audit Notes
@@ -461,7 +466,7 @@ export async function submitActivateSub() {
     });
 
     if (!res.ok) {
-      const msg = await readError(res, 'Activation failed');
+      const msg = await readError(res, t('label.failed'));
       const err = document.getElementById('activate-sub-error');
       err.textContent = msg;
       show(err);
@@ -475,10 +480,10 @@ export async function submitActivateSub() {
     if (isUnauthorized(e)) return;
     const err = document.getElementById('activate-sub-error');
     if (err) {
-      err.textContent = t('subscriptions.activate.failed', { error: e.message || 'Network error' });
+      err.textContent = t('subscriptions.activate.failed', { error: e.message || t('label.network') });
       show(err);
     } else {
-      toast(t('subscriptions.activate.failed', { error: e.message || 'Network error' }), 'error');
+      toast(t('subscriptions.activate.failed', { error: e.message || t('label.network') }), 'error');
     }
   }
 }
@@ -519,7 +524,7 @@ export async function submitRevokeSub() {
     });
 
     if (!res.ok) {
-      const msg = await readError(res, 'Revocation failed');
+      const msg = await readError(res, t('label.failed'));
       const err = document.getElementById('revoke-sub-error');
       if (err) {
         err.textContent = msg;
@@ -535,10 +540,10 @@ export async function submitRevokeSub() {
     if (isUnauthorized(e)) return;
     const err = document.getElementById('revoke-sub-error');
     if (err) {
-      err.textContent = t('subscriptions.revoke.failed', { error: e.message || 'Network error' });
+      err.textContent = t('subscriptions.revoke.failed', { error: e.message || t('label.network') });
       show(err);
     } else {
-      toast(t('subscriptions.revoke.failed', { error: e.message || 'Network error' }), 'error');
+      toast(t('subscriptions.revoke.failed', { error: e.message || t('label.network') }), 'error');
     }
   }
 }

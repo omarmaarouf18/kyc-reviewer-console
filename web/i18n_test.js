@@ -5,6 +5,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { loadApp, jsonResponse } = require('./testdom.js');
 
 test('language toggle switches nav labels between Arabic (RTL) and English (LTR)', async () => {
@@ -84,5 +86,37 @@ test('invalid reviewer token message is localized', async () => {
 
   const errEl = env.doc.getElementById('login-error');
   assert.equal(errEl.hidden, false);
-  assert.equal(errEl.textContent, 'رمز المراجع غير صالح.');
+  assert.equal(errEl.textContent, 'رمز الدخول مش صحيح.');
+});
+
+test('every text of the page exists in both languages', async () => {
+  const env = await loadApp();
+  env.main.initShell();
+  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  const keys = new Set([...html.matchAll(/data-i18n(?:-placeholder|-title)?="([^"]+)"/g)].map((m) => m[1]));
+  const js = path.join(__dirname, 'js');
+  for (const file of fs.readdirSync(js, { recursive: true })) {
+    if (!file.endsWith('.js')) continue;
+    for (const m of fs.readFileSync(path.join(js, file), 'utf8').matchAll(/\bt\('([A-Za-z0-9_.]+)'/g)) keys.add(m[1]);
+  }
+  keys.delete('nav.overview'); // also written as an example in i18n.js
+  assert.deepEqual([...keys].filter((k) => !env.ctx.hasText(k)), []);
+});
+
+test('no text or placeholder of the page skips the translations', () => {
+  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+  const body = html.slice(html.indexOf('<body>'));
+  const plain = [...body.matchAll(/<(?:h2|h3|p|th|option|label|button|span)\b([^>]*)>\s*([A-Za-z][^<]{2,})</g)].filter((m) => !m[1].includes('data-i18n'));
+  assert.deepEqual(plain.map((m) => m[2]), []);
+  assert.deepEqual([...body.matchAll(/\splaceholder="([^"]*)"/g)].filter((m) => /^[A-Za-z]/.test(m[1])).map((m) => m[1]), []);
+});
+
+test('unknown statuses and actions keep the name the service sent', async () => {
+  const env = await loadApp();
+  env.ctx.setLanguage('ar');
+  assert.equal(env.ctx.label('ticket', 'pending'), 'مستنية');
+  assert.equal(env.ctx.label('ticket', 'escalated'), 'escalated');
+  assert.equal(env.ctx.actionLabel('job.cancel'), 'إلغاء مهمة');
+  assert.equal(env.ctx.actionLabel('job.new_thing'), 'job.new_thing');
+  assert.match(env.ctx.formatDate('2026-10-25T10:00:00Z'), /^25 أكتوبر 2026$/);
 });
