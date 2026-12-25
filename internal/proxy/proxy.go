@@ -21,6 +21,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const reviewerTokenHeader = "X-Reviewer-Token"
@@ -386,7 +387,7 @@ func (p *ReviewerProxy) Review(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"reason is required for rejection"}`, http.StatusBadRequest)
 		return
 	}
-	if len(req.Reason) > 1000 {
+	if utf8.RuneCountInString(req.Reason) > 1000 {
 		http.Error(w, `{"error":"reason exceeds maximum length of 1000 characters"}`, http.StatusBadRequest)
 		return
 	}
@@ -492,7 +493,7 @@ func (p *ReviewerProxy) Suspend(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"reason is required for suspension"}`, http.StatusBadRequest)
 		return
 	}
-	if len(req.Reason) > 1000 {
+	if utf8.RuneCountInString(req.Reason) > 1000 {
 		http.Error(w, `{"error":"reason exceeds maximum length of 1000 characters"}`, http.StatusBadRequest)
 		return
 	}
@@ -526,7 +527,7 @@ func (p *ReviewerProxy) Reactivate(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"user_id is required"}`, http.StatusBadRequest)
 		return
 	}
-	if len(req.Reason) > 1000 {
+	if utf8.RuneCountInString(req.Reason) > 1000 {
 		http.Error(w, `{"error":"reason exceeds maximum length of 1000 characters"}`, http.StatusBadRequest)
 		return
 	}
@@ -582,7 +583,7 @@ func (p *ReviewerProxy) ResolveReconciliation(w http.ResponseWriter, r *http.Req
 		http.Error(w, `{"error":"reason is required for dispute resolution"}`, http.StatusBadRequest)
 		return
 	}
-	if len(req.Reason) > 1000 {
+	if utf8.RuneCountInString(req.Reason) > 1000 {
 		http.Error(w, `{"error":"reason exceeds maximum length of 1000 characters"}`, http.StatusBadRequest)
 		return
 	}
@@ -914,7 +915,7 @@ func validateVersionUpdate(w http.ResponseWriter, r *http.Request) ([]byte, bool
 		http.Error(w, `{"error":"reason is required (1-1000 characters)"}`, http.StatusBadRequest)
 		return nil, false
 	}
-	if len(req.Reason) > 1000 {
+	if utf8.RuneCountInString(req.Reason) > 1000 {
 		http.Error(w, `{"error":"reason cannot exceed 1000 characters"}`, http.StatusBadRequest)
 		return nil, false
 	}
@@ -973,7 +974,7 @@ func validateJobReason(w http.ResponseWriter, r *http.Request) (string, bool) {
 		http.Error(w, `{"error":"reason is required"}`, http.StatusBadRequest)
 		return "", false
 	}
-	if len(req.Reason) > 1000 {
+	if utf8.RuneCountInString(req.Reason) > 1000 {
 		http.Error(w, `{"error":"reason cannot exceed 1000 characters"}`, http.StatusBadRequest)
 		return "", false
 	}
@@ -1003,6 +1004,27 @@ func (p *ReviewerProxy) CancelJob(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = io.NopCloser(bytes.NewReader(payload))
 	p.forwardToService(w, r, p.userServiceURL, "/admin/jobs/"+id+"/cancel")
+}
+
+// RevealJobPhones proxies POST /admin/jobs/{id}/reveal-phones, which returns
+// the phones the job detail masks for support (ADR-0033).
+func (p *ReviewerProxy) RevealJobPhones(w http.ResponseWriter, r *http.Request) {
+	id, ok := jobID(r)
+	if !ok {
+		http.Error(w, `{"error":"job id is required"}`, http.StatusBadRequest)
+		return
+	}
+	reason, ok := validateJobReason(w, r)
+	if !ok {
+		return
+	}
+	payload, err := json.Marshal(jobReasonRequest{Reason: reason})
+	if err != nil {
+		http.Error(w, `{"error":"internal error"}`, http.StatusInternalServerError)
+		return
+	}
+	r.Body = io.NopCloser(bytes.NewReader(payload))
+	p.forwardToService(w, r, p.userServiceURL, "/admin/jobs/"+id+"/reveal-phones")
 }
 
 // CompleteStuckCOD proxies POST /admin/jobs/{id}/complete-stuck-cod.
@@ -1073,9 +1095,11 @@ type activateSubscriptionRequest struct {
 	TenantID       string `json:"tenant_id"`
 	SubscriptionID string `json:"subscription_id,omitempty"`
 	DurationDays   int    `json:"duration_days,omitempty"`
+	Reason         string `json:"reason"`
 }
 
 // ActivateSubscription proxies POST /admin/subscriptions/activate to user-service (ADR-0023).
+// The reason is mandatory since ADR-0033.
 func (p *ReviewerProxy) ActivateSubscription(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, `{"error":"use POST"}`, http.StatusMethodNotAllowed)
@@ -1088,6 +1112,15 @@ func (p *ReviewerProxy) ActivateSubscription(w http.ResponseWriter, r *http.Requ
 	}
 	if req.TenantID == "" && req.SubscriptionID == "" {
 		http.Error(w, `{"error":"tenant_id or subscription_id is required"}`, http.StatusBadRequest)
+		return
+	}
+
+	if strings.TrimSpace(req.Reason) == "" {
+		http.Error(w, `{"error":"reason is required for activation"}`, http.StatusBadRequest)
+		return
+	}
+	if utf8.RuneCountInString(req.Reason) > 1000 {
+		http.Error(w, `{"error":"reason exceeds maximum length of 1000 characters"}`, http.StatusBadRequest)
 		return
 	}
 
@@ -1125,7 +1158,7 @@ func (p *ReviewerProxy) RevokeSubscription(w http.ResponseWriter, r *http.Reques
 		http.Error(w, `{"error":"reason is required for revocation"}`, http.StatusBadRequest)
 		return
 	}
-	if len(req.Reason) > 1000 {
+	if utf8.RuneCountInString(req.Reason) > 1000 {
 		http.Error(w, `{"error":"reason exceeds maximum length of 1000 characters"}`, http.StatusBadRequest)
 		return
 	}
@@ -1152,19 +1185,31 @@ func (p *ReviewerProxy) Payouts(w http.ResponseWriter, r *http.Request) {
 	p.forwardToService(w, r, p.userServiceURL, upstreamPath)
 }
 
-type rejectPayoutRequest struct {
+type payoutActionRequest struct {
 	PayoutID string `json:"payout_id"`
 	Reason   string `json:"reason"`
 }
 
+// RevealPayoutAccount proxies POST /admin/payouts/reveal-account, which returns
+// the full account details of one payout to an admin (ADR-0033).
+func (p *ReviewerProxy) RevealPayoutAccount(w http.ResponseWriter, r *http.Request) {
+	p.payoutAction(w, r, "/admin/payouts/reveal-account")
+}
+
 // RejectPayout proxies POST /admin/payouts/reject with mandatory reason validation.
 func (p *ReviewerProxy) RejectPayout(w http.ResponseWriter, r *http.Request) {
+	p.payoutAction(w, r, "/admin/payouts/reject")
+}
+
+// payoutAction forwards a payout id and its mandatory reason to one of the
+// payout mutations of user-service.
+func (p *ReviewerProxy) payoutAction(w http.ResponseWriter, r *http.Request, path string) {
 	if r.Method != http.MethodPost {
 		http.Error(w, `{"error":"use POST"}`, http.StatusMethodNotAllowed)
 		return
 	}
 
-	var req rejectPayoutRequest
+	var req payoutActionRequest
 	if !decodeJSON(w, r, &req) {
 		return
 	}
@@ -1173,10 +1218,10 @@ func (p *ReviewerProxy) RejectPayout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.TrimSpace(req.Reason) == "" {
-		http.Error(w, `{"error":"reason is required for rejection"}`, http.StatusBadRequest)
+		http.Error(w, `{"error":"reason is required"}`, http.StatusBadRequest)
 		return
 	}
-	if len(req.Reason) > 1000 {
+	if utf8.RuneCountInString(req.Reason) > 1000 {
 		http.Error(w, `{"error":"reason exceeds maximum length of 1000 characters"}`, http.StatusBadRequest)
 		return
 	}
@@ -1187,7 +1232,7 @@ func (p *ReviewerProxy) RejectPayout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.Body = io.NopCloser(bytes.NewReader(payload))
-	p.forwardToService(w, r, p.userServiceURL, "/admin/payouts/reject")
+	p.forwardToService(w, r, p.userServiceURL, path)
 }
 
 // Tickets proxies GET /admin/tickets to chat-service (ADR-0023).
@@ -1227,7 +1272,7 @@ func (p *ReviewerProxy) ResolveTicket(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"resolution_note is required"}`, http.StatusBadRequest)
 		return
 	}
-	if len(req.ResolutionNote) > 1000 {
+	if utf8.RuneCountInString(req.ResolutionNote) > 1000 {
 		http.Error(w, `{"error":"resolution_note exceeds maximum length of 1000 characters"}`, http.StatusBadRequest)
 		return
 	}

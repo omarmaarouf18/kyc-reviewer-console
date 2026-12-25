@@ -40,7 +40,7 @@
         <button id="tab-overview-btn" class="nav-item active" type="button">
           <span data-i18n="nav.overview">نظرة عامة</span>
         </button>
-        <button id="tab-queue-btn" class="nav-item" type="button">
+        <button id="tab-queue-btn" data-min-role="manager" class="nav-item" type="button">
           <span data-i18n="nav.queue">قيد المراجعة</span><span id="queue-badge" class="pill">0</span>
         </button>
         <button id="tab-accounts-btn" class="nav-item" type="button">
@@ -61,16 +61,16 @@
         <button id="tab-tickets-btn" class="nav-item" type="button">
           <span data-i18n="nav.tickets">تذاكر الدعم</span><span id="tickets-badge" class="pill">0</span>
         </button>
-        <button id="tab-payouts-btn" class="nav-item" type="button">
+        <button id="tab-payouts-btn" data-min-role="manager" class="nav-item" type="button">
           <span data-i18n="nav.payouts">طلبات الصرف</span><span id="payouts-badge" class="pill">0</span>
         </button>
         <button id="tab-audit-btn" class="nav-item" type="button">
           <span data-i18n="nav.audit">سجل التدقيق</span>
         </button>
-        <button id="tab-versions-btn" class="nav-item" type="button">
+        <button id="tab-versions-btn" data-min-role="admin" class="nav-item" type="button">
           <span data-i18n="nav.versions">إصدارات التطبيق</span>
         </button>
-        <button id="tab-notifications-btn" class="nav-item" type="button">
+        <button id="tab-notifications-btn" data-min-role="manager" class="nav-item" type="button">
           <span data-i18n="nav.notifications">الإشعارات</span>
         </button>
       </nav>
@@ -628,8 +628,8 @@
           <legend data-i18n="notifications.audience.label">الجمهور</legend>
           <label for="notif-audience-kind" data-i18n="notifications.audience.kind">نوع الجمهور</label>
           <select id="notif-audience-kind">
-            <option value="everyone" data-i18n="notifications.audience.everyone">الجميع</option>
-            <option value="role" data-i18n="notifications.audience.role">دور</option>
+            <option value="everyone" data-min-role="admin" data-i18n="notifications.audience.everyone">الجميع</option>
+            <option value="role" data-min-role="admin" data-i18n="notifications.audience.role">دور</option>
             <option value="tenant" data-i18n="notifications.audience.tenant">تاجر</option>
             <option value="user" data-i18n="notifications.audience.user">مستخدم محدد</option>
           </select>
@@ -766,6 +766,7 @@
       <div id="job-detail-history" class="job-history"></div>
       <p id="job-detail-error" class="error" hidden></p>
       <menu>
+        <button id="job-detail-reveal-phones" type="button" class="secondary" data-i18n="jobs.reveal.action" hidden>إظهار الأرقام</button>
         <button id="job-detail-cancel-job" type="button" class="danger" data-i18n="jobs.detail.cancelJob">إلغاء المهمة</button>
         <button id="job-detail-complete-cod" type="button" data-i18n="jobs.detail.completeCod">إتمام COD عالق</button>
         <button id="job-detail-close" type="button" class="secondary" data-i18n="jobs.detail.close">إغلاق</button>
@@ -837,11 +838,14 @@
       <p class="info-callout" data-i18n="subscriptions.activate.info">Confirm manual offline payment or bank invoice verification before activation.</p>
       <label for="activate-sub-duration" data-i18n="subscriptions.activate.duration">مدة الباقة</label>
       <select id="activate-sub-duration">
-        <option value="30">30 Days (1 Month)</option>
-        <option value="90">90 Days (3 Months)</option>
-        <option value="180">180 Days (6 Months)</option>
-        <option value="365">365 Days (1 Year)</option>
+        <option value="30" data-i18n="subscriptions.activate.period.m1">شهر (30 يوم)</option>
+        <option value="90" data-i18n="subscriptions.activate.period.m3">3 شهور (90 يوم)</option>
+        <option value="180" data-i18n="subscriptions.activate.period.m6">6 شهور (180 يوم)</option>
+        <option value="365" data-i18n="subscriptions.activate.period.y1">سنة (365 يوم)</option>
       </select>
+      <label for="activate-sub-reason"><span data-i18n="subscriptions.activate.reason">سبب التفعيل</span> <span class="required">*</span></label>
+      <textarea id="activate-sub-reason" maxlength="1000" rows="3" required
+        data-i18n-placeholder="subscriptions.activate.reasonPlaceholder"></textarea>
       <p id="activate-sub-error" class="error" hidden></p>
       <menu>
         <button id="activate-sub-cancel" type="button" class="secondary" data-i18n="subscriptions.activate.close">Cancel</button>

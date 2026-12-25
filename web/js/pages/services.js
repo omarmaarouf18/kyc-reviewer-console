@@ -5,9 +5,10 @@
 //
 // XSS rule: every API value reaches the DOM through textContent only.
 
-import { api, isUnauthorized } from '../core/api.js';
+import { api, isUnauthorized, readError } from '../core/api.js';
 import { show, hide, el, badge } from '../core/dom.js';
 import { addTranslations, t } from '../core/i18n.js';
+import { can } from '../core/roles.js';
 import state from '../core/state.js';
 import { openDialog, closeDialog } from '../core/ui/dialog.js';
 import { tableController, changePage } from '../core/ui/table.js';
@@ -195,9 +196,9 @@ function serviceRow(service) {
   toggleBtn.className = service.is_hidden ? 'btn-sm' : 'btn-sm danger';
   toggleBtn.textContent = service.is_hidden ? t('services.unhide') : t('services.hide');
   toggleBtn.addEventListener('click', () => openServiceAction(service, service.is_hidden ? 'unhide' : 'hide'));
-  actionTd.appendChild(toggleBtn);
+  if (can('manager')) actionTd.appendChild(toggleBtn);
 
-  if (service.photo_url) {
+  if (can('manager') && service.photo_url) {
     const photoBtn = document.createElement('button');
     photoBtn.type = 'button';
     photoBtn.className = 'btn-sm danger';
@@ -251,12 +252,7 @@ export async function submitServiceAction() {
       body: JSON.stringify({ reason }),
     });
     if (!res.ok) {
-      let msg = `Action failed (HTTP ${res.status})`;
-      try {
-        const body = await res.json();
-        if (body.message) msg = body.message;
-        else if (body.error) msg = body.error;
-      } catch { /* keep generic */ }
+      const msg = await readError(res, 'Action failed');
       const err = document.getElementById('service-action-error');
       if (err) {
         err.textContent = msg;

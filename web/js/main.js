@@ -9,6 +9,7 @@ import * as i18n from './core/i18n.js';
 import * as theme from './core/theme.js';
 import { logout, markActivity, checkIdle, startIdleWatch, wireActivityListeners } from './core/session.js';
 import { openDialog } from './core/ui/dialog.js';
+import { applyRoles, can, reviewerRole } from './core/roles.js';
 import * as codBanner from './core/cod-banner.js';
 
 import * as overview from './pages/overview.js';
@@ -28,20 +29,21 @@ import * as notifications from './pages/notifications.js';
 const pages = { overview, kyc, accounts, jobs, services, kycdocs, disputes, subscriptions, tickets, payouts, audit, versions, notifications };
 
 // Tab definitions mirror the old switchTab(): one visible section at a time
-// plus a data load per activation.
+// plus a data load per activation. minRole is the lowest staff level that may
+// open the page (its nav button carries the same level in data-min-role).
 const tabs = {
   overview: { section: 'overview-section', btn: 'tab-overview-btn', load: () => overview.loadOverview() },
-  queue: { section: 'queue-section', btn: 'tab-queue-btn', load: () => kyc.loadQueue() },
+  queue: { section: 'queue-section', btn: 'tab-queue-btn', minRole: 'manager', load: () => kyc.loadQueue() },
   accounts: { section: 'accounts-section', btn: 'tab-accounts-btn', load: () => accounts.loadAccounts() },
   jobs: { section: 'jobs-section', btn: 'tab-jobs-btn', load: () => jobs.loadJobs() },
   services: { section: 'services-section', btn: 'tab-services-btn', load: () => services.loadServices() },
   reconciliation: { section: 'reconciliation-section', btn: 'tab-reconciliation-btn', load: () => disputes.loadReconciliation() },
   subscriptions: { section: 'subscriptions-section', btn: 'tab-subscriptions-btn', load: () => subscriptions.loadSubscriptionQueue() },
   tickets: { section: 'tickets-section', btn: 'tab-tickets-btn', load: () => tickets.loadTickets() },
-  payouts: { section: 'payouts-section', btn: 'tab-payouts-btn', load: () => payouts.loadPayouts() },
+  payouts: { section: 'payouts-section', btn: 'tab-payouts-btn', minRole: 'manager', load: () => payouts.loadPayouts() },
   audit: { section: 'audit-section', btn: 'tab-audit-btn', load: () => audit.loadAudit() },
-  versions: { section: 'versions-section', btn: 'tab-versions-btn', load: () => versions.loadVersions() },
-  notifications: { section: 'notifications-section', btn: 'tab-notifications-btn', load: () => notifications.loadNotifications() },
+  versions: { section: 'versions-section', btn: 'tab-versions-btn', minRole: 'admin', load: () => versions.loadVersions() },
+  notifications: { section: 'notifications-section', btn: 'tab-notifications-btn', minRole: 'manager', load: () => notifications.loadNotifications() },
 };
 
 // Shell strings (nav, header, login area). Page modules add their own areas
@@ -126,8 +128,10 @@ function refreshReviewerIdentityBox() {
   const box = document.getElementById('reviewer-identity');
   if (!box) return;
   const who = state.currentReviewer;
-  // GET /auth/reviewer/verify answers { id, name }.
-  box.textContent = (who && (who.name || who.id)) || '';
+  // GET /auth/reviewer/verify answers { id, name, role }.
+  const name = (who && (who.name || who.id)) || '';
+  const role = reviewerRole();
+  box.textContent = name && role ? `${name} · ${i18n.t(`api.role.${role}`)}` : name;
 }
 
 function wireLangToggle(btn) {
@@ -138,6 +142,7 @@ function wireLangToggle(btn) {
     i18n.setLanguage(i18n.getLanguage() === 'ar' ? 'en' : 'ar');
     label();
     translateShell();
+    refreshReviewerIdentityBox();
     // The page content is rendered by the page modules (tables, cards,
     // dialogs), so the current route is re-rendered to pick up the new
     // language instead of keeping the old strings until the next click.
@@ -168,6 +173,11 @@ function wireTabs() {
   }
   for (const [route, tab] of Object.entries(tabs)) {
     router.register(route, () => {
+      // A link or an old hash to a page above the reviewer's level.
+      if (tab.minRole && !can(tab.minRole)) {
+        router.navigate('overview');
+        return;
+      }
       for (const [name, t] of Object.entries(tabs)) {
         const section = document.getElementById(t.section);
         if (!section) continue;
@@ -206,12 +216,12 @@ async function onLoginSubmit(e) {
     // applicant's document URLs, and audit it as a view of the queue.
     const res = await api('/api/me');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    setReviewer(await res.json());
     markActivity();
     startIdleWatch();
     document.getElementById('login-view').hidden = true;
     document.getElementById('login-error').hidden = true;
     document.getElementById('app-view').hidden = false;
-    initReviewerIdentity();
     // Default page after sign-in; the hash drives it (browser) or render()
     // runs directly (tests / same hash).
     router.navigate('overview');
@@ -226,28 +236,37 @@ async function onLoginSubmit(e) {
   }
 }
 
-// initReviewerIdentity fetches the reviewer profile once (used by the chat
-// bubbles and the shell header).
+// setReviewer records who is signed in and shows only what their staff level
+// may use.
+function setReviewer(reviewer) {
+  state.currentReviewer = reviewer;
+  applyRoles();
+  notifications.resetAudience();
+  refreshReviewerIdentityBox();
+}
+
+// initReviewerIdentity fetches the reviewer profile (the chat bubbles, the
+// shell header and the staff level). When it cannot be read the console shows
+// everything and the services keep refusing what the level does not allow.
 export async function initReviewerIdentity() {
   try {
     const res = await api('/api/me');
-    if (res.ok) {
-      state.currentReviewer = await res.json();
-    }
-  } catch { /* identity is cosmetic */ }
-  refreshReviewerIdentityBox();
+    if (res.ok) setReviewer(await res.json());
+  } catch { /* a 401 has already signed out */ }
 }
 
 // bootstrapSession resumes an existing session on page load (bottom of the
 // old app.js): a stale idle timeout signs out on the spot.
-export function bootstrapSession() {
+export async function bootstrapSession() {
   const existingSessionToken = sessionStorage.getItem(tokenKey);
   if (existingSessionToken && !checkIdle()) {
     startIdleWatch();
     document.getElementById('login-view').hidden = true;
     document.getElementById('login-error').hidden = true;
     document.getElementById('app-view').hidden = false;
-    initReviewerIdentity();
+    // The first page depends on the reviewer's level.
+    await initReviewerIdentity();
+    if (!sessionStorage.getItem(tokenKey)) return;
     router.render();
     tickets.refreshBadgeCounts();
   }

@@ -1061,7 +1061,7 @@ func TestActivateSubscription_ForwardsToUserService(t *testing.T) {
 	p := NewWithServices("secret-internal-token", "https://auth-service", upstream.URL, "https://chat-service", upstream.Client())
 	t.Cleanup(upstream.Close)
 
-	body := `{"tenant_id":"t1","duration_days":60}`
+	body := `{"tenant_id":"t1","duration_days":60,"reason":"bank transfer 1234"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/subscriptions/activate", strings.NewReader(body))
 	req.Header.Set("X-Reviewer-Token", "reviewer-tok-sub")
 	rec := httptest.NewRecorder()
@@ -1070,7 +1070,7 @@ func TestActivateSubscription_ForwardsToUserService(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
 	}
-	if stub.gotBody["tenant_id"] != "t1" {
+	if stub.gotBody["tenant_id"] != "t1" || stub.gotBody["reason"] != "bank transfer 1234" {
 		t.Errorf("unexpected body at upstream: %+v", stub.gotBody)
 	}
 	if stub.gotPath != "/admin/subscriptions/activate" {
@@ -1656,4 +1656,43 @@ func TestAttachmentView_ValidationsAndForwarding(t *testing.T) {
 			t.Errorf("body mismatch: %s", rec.Body.String())
 		}
 	})
+}
+
+// The actions of the staff levels (ADR-0033) carry a mandatory reason of up to
+// 1000 characters, counted as characters: Arabic takes two bytes each.
+func TestReasonedActions_ValidateAndForward(t *testing.T) {
+	long := strings.Repeat("س", 1000)
+	for _, tc := range []struct {
+		name, id, path, body, wantPath string
+		handler                        func(*ReviewerProxy) http.HandlerFunc
+	}{
+		{"reveal phones", "job-1", "/api/jobs/job-1/reveal-phones", `{"reason":"%s"}`, "/admin/jobs/job-1/reveal-phones",
+			func(p *ReviewerProxy) http.HandlerFunc { return p.RevealJobPhones }},
+		{"reveal account", "", "/api/payouts/reveal-account", `{"payout_id":"po-1","reason":"%s"}`, "/admin/payouts/reveal-account",
+			func(p *ReviewerProxy) http.HandlerFunc { return p.RevealPayoutAccount }},
+		{"activate", "", "/api/subscriptions/activate", `{"tenant_id":"t1","reason":"%s"}`, "/admin/subscriptions/activate",
+			func(p *ReviewerProxy) http.HandlerFunc { return p.ActivateSubscription }},
+	} {
+		for reason, want := range map[string]int{"": 400, "  ": 400, long + "س": 400, long: 200} {
+			stub := &upstreamStub{t: t, statusCode: http.StatusOK, responseBytes: []byte(`{}`)}
+			upstream := httptest.NewServer(http.HandlerFunc(stub.handler))
+			p := NewWithServices("secret-internal-token", "https://auth-service", upstream.URL, "https://chat-service", upstream.Client())
+			req := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(strings.Replace(tc.body, "%s", reason, 1)))
+			req.Header.Set("X-Reviewer-Token", "tok")
+			req.SetPathValue("id", tc.id)
+			rec := httptest.NewRecorder()
+			tc.handler(p)(rec, req)
+			upstream.Close()
+
+			if rec.Code != want {
+				t.Errorf("%s with a reason of %d characters: %d, want %d: %s", tc.name, len([]rune(reason)), rec.Code, want, rec.Body.String())
+			}
+			if want == 200 && (stub.gotPath != tc.wantPath || stub.gotBody["reason"] != reason) {
+				t.Errorf("%s reached %q with %d bytes of reason", tc.name, stub.gotPath, len(stub.gotBody["reason"].(string)))
+			}
+			if want == 400 && stub.gotPath != "" {
+				t.Errorf("%s: an invalid request reached the service", tc.name)
+			}
+		}
+	}
 }

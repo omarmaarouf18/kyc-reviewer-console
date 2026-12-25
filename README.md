@@ -17,9 +17,14 @@ No external consumer application can reach administrative endpoints directly —
 
 - **Two-Token Contract**: Reviewers authenticate with their `X-Reviewer-Token` (onboarded server-side via saas-core's `onboard-reviewer` CLI; hashed at rest in `auth_db.reviewers`). The internal service token never reaches the browser.
 - **No Self-Service Admin Accounts**: Reviewer accounts are created exclusively via manual server-side CLI operations (`cmd/onboard-reviewer`). There is no public registration or self-service signup.
-- **Single Permission Level**: All authenticated reviewers have uniform access across all console pages (Overview + 6 modules; no complex nested RBAC or sub-role splits).
+- **Staff levels** (saas-core ADR-0033): every reviewer is `support`, `manager` or `admin`, and each level can do everything the ones below it can. **The services enforce the levels**; the console (`web/js/core/roles.js`) only hides the pages and buttons a level cannot use, and shows a `403 insufficient_role` as a plain message.
+  - `support`: tickets (resolves only their own), job search and detail (phones masked until a reason is given), cancelling a job no courier has taken, and a view of accounts, disputes, subscriptions and services.
+  - `manager`: also KYC review, suspensions, disputes, stuck COD, subscriptions, service moderation, payouts (accounts masked) and notifications to one user or tenant.
+  - `admin`: also full payout account details, notifications to a role or everyone, and app versions.
+  - The level comes with `GET /api/me`. A service older than the levels sends none and refuses nothing, so the console then shows everything.
+  - To gate a static element add `data-min-role="manager|admin"`; in page code use `can('manager')`. A gated page also needs `minRole` in `tabs` (`web/js/main.js`).
 - **Tab-Scoped Session**: The reviewer token is held in browser `sessionStorage` (closing the tab signs out), with a 30-minute idle sign-out (see [Security](#security)).
-- **Mandatory Reasons**: All destructive and override mutations (KYC rejections, account suspensions, dispute overrides, subscription revocations, ticket resolutions, payout rejections, app version policy updates) strictly enforce mandatory reasons (1–1000 characters) both in the UI and server-side.
+- **Mandatory Reasons**: All destructive and override mutations (KYC rejections, account suspensions, dispute overrides, subscription revocations, ticket resolutions, payout rejections, app version policy updates) strictly enforce mandatory reasons (1–1000 characters) both in the UI and server-side. Activating a subscription and revealing phones or a payout account need one too.
 
 ## Security
 
@@ -121,9 +126,9 @@ Deploy the container on the same compose network (`saas-net`) so downstream serv
    - Role and status filtering with pagination.
    - Clicking a row opens the account drawer (verification status, standing, suspension reason) with the KYC-documents and suspend/reactivate actions.
    - Account suspension with mandatory reason (1–1000 chars), JWT session invalidation, and notification dispatch.
-3. **Jobs Lookup & Support Actions** (`/api/jobs`, `/api/jobs/{id}`, `/api/jobs/{id}/cancel`, `/api/jobs/{id}/complete-stuck-cod`):
+3. **Jobs Lookup & Support Actions** (`/api/jobs`, `/api/jobs/{id}`, `/api/jobs/{id}/reveal-phones`, `/api/jobs/{id}/cancel`, `/api/jobs/{id}/complete-stuck-cod`):
    - Search jobs across tenants by job ID, customer, status and date range.
-   - Full job model on demand (status history, addresses, escrow, reconciliation flags and the unmasked phones the audited `job.view` response carries).
+   - Full job model on demand (status history, addresses, escrow, reconciliation flags and phones). Support gets the phones masked; "Show phones" asks for a reason and reveals them (audited as `job.phone_reveal`).
    - Cancel a job with a mandatory reason (1–1000 chars) and repair a stuck COD job through the same path as the FIX-COD-RECON sweep.
 4. **Disputes & Reconciliation** (`/api/reconciliation/queue`, `/api/reconciliation/resolve`):
    - Review disputed delivery jobs (`escrow_reconciliation_required`) flagged by GPS under-distance checks.
@@ -135,7 +140,7 @@ Deploy the container on the same compose network (`saas-net`) so downstream serv
    - Remove an inappropriate or infringing service photo (object storage deletion) with a mandatory reason.
 6. **Subscriptions Management** (`/api/subscriptions/queue`, `/api/subscriptions`, `/api/subscriptions/activate`, `/api/subscriptions/revoke`):
    - Queue-first: the page opens on the pending upgrade requests awaiting manual payment verification (oldest first) — tenant, requested plan, request date and the owner contact (name, username, email, phone).
-   - Manual plan activation with configurable duration (e.g. 30, 60, 90, 365 days) from the queue row (`{tenant_id, subscription_id, duration_days}`).
+   - Manual plan activation with configurable duration (e.g. 30, 60, 90, 365 days) from the queue row and a mandatory reason (`{tenant_id, subscription_id, duration_days, reason}`).
    - A second view lists every subscription across all tiers (`pending_payment`, `free`, `paid`, `cancelled`) with its expiry and audit trail.
    - Plan revocation with mandatory reason (1–1000 chars) and audit logging.
    - The sidebar badge counts the upgrade queue, not the whole subscription table.
@@ -143,7 +148,8 @@ Deploy the container on the same compose network (`saas-net`) so downstream serv
    - Universal support ticket inbox across all tenants and customers.
    - Status filtering (`pending`, `assigned`, `resolved`) and search.
    - Resolve tickets with mandatory resolution note (1–1000 chars), releasing assigned agents.
-8. **Payout Requests** (`/api/payouts`, `/api/payouts/reject`):
+8. **Payout Requests** (`/api/payouts`, `/api/payouts/reject`, `/api/payouts/reveal-account`):
+   - The payout account is masked; an admin reveals it with a reason (audited as `payout.account_reveal`).
    - Review pending courier and business owner payout requests.
    - Status filtering (`pending`, `completed`, `rejected`) and pagination.
    - Payout rejection with mandatory reason (1–1000 chars), proxying to `user-service` (`POST /admin/payouts/reject`) to perform atomic Compare-and-Swap (CAS) state transition from `pending` to `rejected` and automatically restore the user's withdrawable wallet balance (authorized via commit `f5b7b6a`).

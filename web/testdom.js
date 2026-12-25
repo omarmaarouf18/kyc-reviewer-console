@@ -431,7 +431,7 @@ async function loadApp({ fetch, storage } = {}) {
   resetSessionState();
   session.wireActivityListeners();
   main.wireAll();
-  main.bootstrapSession();
+  await main.bootstrapSession();
 
   return { doc, store, opened, sockets, winListeners, ctx: app, main, location, fakeURL: URLLike };
 }

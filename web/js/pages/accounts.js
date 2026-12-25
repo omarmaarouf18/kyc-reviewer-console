@@ -1,10 +1,11 @@
 // Accounts directory & suspensions (ADR-0022): search, role/status filters,
 // suspend / reactivate with mandatory reason, KYC docs viewer entry point.
 
-import { api, isUnauthorized } from '../core/api.js';
+import { api, isUnauthorized, readError } from '../core/api.js';
 import { show, hide, el, detailRow } from '../core/dom.js';
 import { capitalize } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
+import { can } from '../core/roles.js';
 import state from '../core/state.js';
 import { openDialog, closeDialog } from '../core/ui/dialog.js';
 import { tableController, changePage } from '../core/ui/table.js';
@@ -179,9 +180,11 @@ function accountRow(acc) {
     ev.stopPropagation();
     openUserDocsDialog(acc);
   });
-  actionTd.appendChild(kycDocsBtn);
+  if (can('manager')) actionTd.appendChild(kycDocsBtn);
 
-  if (isSuspended) {
+  if (!can('manager')) {
+    actionTd.appendChild(el('span', 'muted', '—'));
+  } else if (isSuspended) {
     const reactivateBtn = document.createElement('button');
     reactivateBtn.type = 'button';
     reactivateBtn.className = 'btn-sm';
@@ -237,7 +240,9 @@ export function openAccountDrawer(acc) {
   const actions = document.getElementById('account-drawer-actions');
   if (actions) {
     actions.textContent = '';
-
+  }
+  // KYC documents, suspending and reactivating need the manager level.
+  if (actions && can('manager')) {
     const docsBtn = el('button', 'btn-sm secondary', t('accounts.drawer.kycDocs'));
     docsBtn.type = 'button';
     docsBtn.addEventListener('click', () => openUserDocsDialog(acc));
@@ -299,12 +304,7 @@ export async function submitSuspend() {
     });
 
     if (!res.ok) {
-      let msg = `Suspension failed (HTTP ${res.status})`;
-      try {
-        const body = await res.json();
-        if (body.message) msg = body.message;
-        else if (body.error) msg = body.error;
-      } catch { /* keep generic */ }
+      const msg = await readError(res, 'Suspension failed');
       const err = document.getElementById('suspend-error');
       err.textContent = msg;
       show(err);
@@ -350,12 +350,7 @@ export async function submitReactivate() {
     });
 
     if (!res.ok) {
-      let msg = `Reactivation failed (HTTP ${res.status})`;
-      try {
-        const body = await res.json();
-        if (body.message) msg = body.message;
-        else if (body.error) msg = body.error;
-      } catch { /* keep generic */ }
+      const msg = await readError(res, 'Reactivation failed');
       const err = document.getElementById('reactivate-error');
       err.textContent = msg;
       show(err);

@@ -9,6 +9,19 @@
 // the caller so it can display a retryable message without clearing session
 // state. readError() maps response bodies and transport failures to messages.
 
+import { t, addTranslations } from './i18n.js';
+
+addTranslations('api', {
+  ar: {
+    insufficientRole: 'الخطوة دي محتاجة صلاحية {role} أو أعلى.',
+    role: { support: 'خدمة العملاء', manager: 'الإدارة', admin: 'الأدمن' },
+  },
+  en: {
+    insufficientRole: 'This action needs the {role} level or higher.',
+    role: { support: 'support', manager: 'manager', admin: 'admin' },
+  },
+});
+
 export const tokenKey = 'reviewer_token';
 
 export const WS_AUTH_PROTOCOL = 'kyc-console-auth';
@@ -50,12 +63,19 @@ export function isUnauthorized(err) {
 export async function readError(res, fallbackPrefix) {
   let generic = `${fallbackPrefix} (HTTP ${res.status})`;
   try {
-    const body = await res.clone().json();
+    const body = await res.json();
+    if (body.code === 'insufficient_role') return insufficientRoleText(body.required_role);
     const raw = body.message || body.error || generic;
     return mapErrorCode(raw, body.code);
   } catch {
     return generic;
   }
+}
+
+const KNOWN_ROLES = new Set(['support', 'manager', 'admin']);
+
+function insufficientRoleText(role) {
+  return t('api.insufficientRole', { role: t(`api.role.${KNOWN_ROLES.has(role) ? role : 'manager'}`) });
 }
 
 const ERROR_CODE_TEXT = {
