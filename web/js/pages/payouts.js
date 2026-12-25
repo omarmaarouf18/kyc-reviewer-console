@@ -9,6 +9,7 @@ import state from '../core/state.js';
 import { tableController, changePage } from '../core/ui/table.js';
 import { openDialog, closeDialog } from '../core/ui/dialog.js';
 import { toast } from '../core/ui/toast.js';
+import { refreshBadgeCounts } from './tickets.js';
 
 addTranslations('payouts', {
   ar: {
@@ -98,9 +99,6 @@ export async function loadPayouts() {
   const payouts = Array.isArray(data.payouts) ? data.payouts : [];
   st.total = data.total || 0;
   st.rows = payouts;
-
-  const countBadge = document.getElementById('payouts-badge');
-  if (countBadge) countBadge.textContent = `${data.total || payouts.length}`;
 
   const table = tableController({
     tbody: document.querySelector('#payouts-table tbody'),
@@ -231,6 +229,7 @@ export async function submitRejectPayout() {
     state.activeRejectPayout = null;
     toast(t('payouts.rejectDialog.done'), 'ok');
     loadPayouts();
+    refreshBadgeCounts();
   } catch (err) {
     if (isUnauthorized(err)) return;
     errEl.textContent = t('payouts.rejectDialog.failed', { error: err.message });

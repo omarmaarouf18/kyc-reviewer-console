@@ -190,9 +190,7 @@ function disputeRow(d) {
   const actual = num(d.actual_distance);
   const ratio = booked > 0 ? (actual / booked) * 100 : 0;
   const distStat = el('span', ratio < 70 ? 'dist-stat warning-text' : 'dist-stat');
-  distStat.appendChild(el('strong', '', `${actual.toFixed(1)} km`));
-  distStat.appendChild(document.createTextNode(' '));
-  distStat.appendChild(el('span', '', t('disputes.distance.tracked', { distance: actual.toFixed(1) })));
+  distStat.appendChild(el('strong', '', t('disputes.distance.tracked', { distance: actual.toFixed(1) })));
   distTd.appendChild(distStat);
   distTd.appendChild(el('br'));
   distTd.appendChild(el('span', 'muted small', t('disputes.distance.booked', { booked: booked.toFixed(1), ratio: ratio.toFixed(0) })));
@@ -325,7 +323,7 @@ export async function submitResolveDispute() {
       err.textContent = msg;
       show(err);
     } else {
-      alert(msg);
+      toast(msg, 'error');
     }
   }
 }

@@ -15,6 +15,7 @@ import { api, isUnauthorized } from '../core/api.js';
 import { addTranslations, t } from '../core/i18n.js';
 import state from '../core/state.js';
 import { show, hide, el, detailRow } from '../core/dom.js';
+import { toast } from '../core/ui/toast.js';
 
 addTranslations('kyc', {
   ar: {
@@ -376,7 +377,7 @@ export async function openDocument(signedUrl) {
     const viewToken = new URL(signedUrl, location.href).searchParams.get('token');
     const res = await api(`/api/documents/view?token=${encodeURIComponent(viewToken)}`);
     if (!res.ok) {
-      alert(`Document could not be loaded (HTTP ${res.status})`);
+      toast(`Document could not be loaded (HTTP ${res.status})`, 'error');
       return;
     }
     const url = safeBlobUrl(await res.blob());
@@ -384,7 +385,7 @@ export async function openDocument(signedUrl) {
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   } catch (e) {
     if (isUnauthorized(e)) return;
-    alert(`Failed to open document: ${e.message || 'Network error'}`);
+    toast(`Failed to open document: ${e.message || 'Network error'}`, 'error');
   }
 }
 

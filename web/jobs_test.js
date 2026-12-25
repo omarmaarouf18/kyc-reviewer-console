@@ -35,8 +35,8 @@ const DETAIL = {
   locked_escrow_amount: 0,
   reconciliation: { stuck_cod: false, gps_dispute: false },
   status_history: [
-    { status: 'pending', timestamp: '2026-10-29T08:15:00Z' },
-    { status: 'active', timestamp: '2026-10-29T08:35:12Z' },
+    { status: 'pending', at: '2026-10-29T08:15:00Z' },
+    { status: 'active', at: '2026-10-29T08:35:12Z' },
   ],
 };
 
@@ -147,4 +147,43 @@ test('completing a stuck COD job posts to the repair endpoint', async () => {
   assert.ok(post, 'complete-stuck-cod request was sent');
   assert.match(post.url, /\/api\/jobs\/job-98712\/complete-stuck-cod$/);
   assert.equal(post.body.reason, 'cash collected, verified by phone');
+});
+
+// The exact shapes of AdminJobDetailResponse (saas-core user-service).
+const LIVE_DETAIL = {
+  ...JOB,
+  price: { suggested_price: 85.5, agreed_price: 90 },
+  package: { size: 'small', notes: 'fragile' },
+  package_details: { size: 'small', notes: 'fragile' },
+  status_history: [{ status: 'pending', at: '2026-10-29T08:15:00Z', actor_role: 'customer' }],
+};
+
+test('the job detail reads the price, package and history the service sends', async () => {
+  const { env } = await jobsEnv({ detail: LIVE_DETAIL });
+  await env.ctx.openJobDetail(JOB.id);
+  const body = env.doc.getElementById('job-detail-body').textContent;
+  assert.match(body, /90\.00 EGP/);
+  assert.match(body, /small · fragile/);
+  assert.doesNotMatch(body, /\[object Object\]|NaN/);
+  assert.match(env.doc.getElementById('job-detail-history').textContent, /2026/);
+});
+
+test('job actions are offered only where the service accepts them', async () => {
+  const cases = [
+    ['active', 'cod', true, false],
+    ['completed', 'cod', false, false],
+    ['cancelled', 'cod', false, false],
+    ['unavailable', 'cod', false, false],
+    ['escrow_reconciliation_required', 'cod', true, true],
+    ['escrow_reconciliation_required', 'wallet', true, false],
+  ];
+  for (const [status, payment_method, cancel, cod] of cases) {
+    const job = { ...LIVE_DETAIL, status, payment_method };
+    const { env } = await jobsEnv({ jobs: [job], detail: job });
+    const row = env.doc.querySelectorAll('#jobs-table tbody tr')[0];
+    assert.equal(row.querySelectorAll('button').length, cancel ? 2 : 1, `${status} row`);
+    await env.ctx.openJobDetail(job.id);
+    assert.equal(env.doc.getElementById('job-detail-cancel-job').hidden, !cancel, `${status} cancel`);
+    assert.equal(env.doc.getElementById('job-detail-complete-cod').hidden, !cod, `${status}/${payment_method} cod`);
+  }
 });

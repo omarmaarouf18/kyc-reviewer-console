@@ -37,7 +37,7 @@ addTranslations('tickets', {
     accepting: 'جارٍ الاستلام…',
     openChat: 'فتح المحادثة',
     viewChat: 'عرض المحادثة',
-    resolve: 'حل…',
+    resolveAction: 'حل…',
     resolving: 'جارٍ الحل…',
     resolvedBy: 'بواسطة {who}',
     resolved: 'تم الحل',
@@ -92,7 +92,7 @@ addTranslations('tickets', {
     accepting: 'Accepting…',
     openChat: 'Open chat',
     viewChat: 'View chat',
-    resolve: 'Resolve…',
+    resolveAction: 'Resolve…',
     resolving: 'Resolving…',
     resolvedBy: 'By {who}',
     resolved: 'Resolved',
@@ -153,9 +153,6 @@ export async function loadTickets() {
   const tickets = Array.isArray(data.tickets) ? data.tickets : [];
   st.total = data.total || 0;
   st.rows = tickets;
-
-  const countBadge = document.getElementById('tickets-badge');
-  if (countBadge) countBadge.textContent = `${data.total || tickets.length}`;
 
   const table = tableController({
     tbody: document.querySelector('#tickets-table tbody'),
@@ -237,7 +234,7 @@ function ticketRow(ticket) {
     const resolveBtn = document.createElement('button');
     resolveBtn.type = 'button';
     resolveBtn.className = 'btn-sm';
-    resolveBtn.textContent = t('tickets.resolve');
+    resolveBtn.textContent = t('tickets.resolveAction');
     resolveBtn.addEventListener('click', () => openResolveTicketDialog(ticket));
     actionTd.appendChild(resolveBtn);
   } else {
@@ -278,10 +275,11 @@ async function acceptTicket(acceptBtn, ticket) {
     const updated = data.ticket || { ...ticket, status: 'assigned' };
     toast(t('tickets.accepted'), 'ok');
     await loadTickets();
+    refreshBadgeCounts();
     openTicketChat(updated);
   } catch (e) {
     if (isUnauthorized(e)) return;
-    alert(t('tickets.acceptFailed', { error: e.message }));
+    toast(t('tickets.acceptFailed', { error: e.message }), 'error');
     acceptBtn.disabled = false;
     acceptBtn.textContent = t('tickets.accept');
   }
@@ -373,7 +371,7 @@ export async function submitResolveTicket() {
       err.textContent = msg;
       show(err);
     } else {
-      alert(msg);
+      toast(msg, 'error');
     }
   } finally {
     if (submitBtn) {
@@ -581,7 +579,7 @@ export async function refreshBadgeCounts() {
       api('/api/queue').then(r => r.ok ? r.json() : []),
       api('/api/reconciliation/queue?page=1&limit=1').then(r => r.ok ? r.json() : {}),
       api('/api/subscriptions/queue?page=1&limit=1').then(r => r.ok ? r.json() : {}),
-      api('/api/tickets?page=1&limit=1').then(r => r.ok ? r.json() : {}),
+      api('/api/tickets?status=pending&page=1&limit=1').then(r => r.ok ? r.json() : {}),
       api('/api/payouts?status=requested&page=1&limit=1').then(r => r.ok ? r.json() : {}),
       api('/api/overview').then(r => r.ok ? r.json() : {}),
     ]);
@@ -621,12 +619,12 @@ export async function openAttachment(signedUrl) {
   try {
     const token = new URL(signedUrl, location.href).searchParams.get('token');
     if (!token) {
-      alert('Attachment token is missing');
+      toast('Attachment token is missing', 'error');
       return;
     }
     const res = await api(`/api/chat/attachments/view?token=${encodeURIComponent(token)}`);
     if (!res.ok) {
-      alert(`Attachment could not be loaded (HTTP ${res.status})`);
+      toast(`Attachment could not be loaded (HTTP ${res.status})`, 'error');
       return;
     }
     const url = safeBlobUrl(await res.blob());
@@ -635,7 +633,7 @@ export async function openAttachment(signedUrl) {
   } catch (err) {
     if (isUnauthorized(err)) return;
     console.error('Failed to open attachment:', err);
-    alert('Failed to open attachment: ' + (err.message || 'network error'));
+    toast('Failed to open attachment: ' + (err.message || 'network error'), 'error');
   }
 }
 
@@ -742,7 +740,7 @@ async function onChatSubmit(e) {
       hide(filePreview);
       input.value = '';
     } catch (err) {
-      if (err.message !== 'unauthorized') alert('Failed to upload attachment: ' + err.message);
+      if (err.message !== 'unauthorized') toast('Failed to upload attachment: ' + err.message, 'error');
     } finally {
       sendBtn.disabled = false;
       sendBtn.textContent = 'Send';

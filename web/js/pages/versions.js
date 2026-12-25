@@ -234,7 +234,7 @@ export async function submitVersionUpdate() {
       err.textContent = msg;
       show(err);
     } else {
-      alert(msg);
+      toast(msg, 'error');
     }
   }
 }

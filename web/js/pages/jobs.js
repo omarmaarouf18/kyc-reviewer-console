@@ -185,6 +185,38 @@ const STATUS_LABELS = {
   reconciliation_required: 'escrow_reconciliation_required',
 };
 
+// The statuses POST /admin/jobs/{id}/cancel accepts; it answers 409 for the
+// rest, so the button is not offered there.
+const CANCELLABLE = new Set([
+  'pending', 'pending_dispatch', 'awaiting_price_response', 'active',
+  'escrow_reconciliation_required',
+]);
+
+// canCompleteCod mirrors the preconditions of complete-stuck-cod.
+function canCompleteCod(job) {
+  return job.payment_method === 'cod' &&
+    job.status === 'escrow_reconciliation_required' &&
+    num(job.locked_escrow_amount) === 0;
+}
+
+function dateText(value) {
+  return value ? new Date(value).toLocaleString() : '—';
+}
+
+// packageText reads PackageDetails ({ size, notes }).
+function packageText(job) {
+  const pkg = job.package || job.package_details;
+  if (!pkg) return '—';
+  return [pkg.description, pkg.size, pkg.notes].filter(Boolean).join(' · ') || '—';
+}
+
+// jobPrice picks the figure to show: `price` is an object of the suggested
+// and the agreed price in the detail response.
+function jobPrice(job) {
+  if (typeof job.price === 'number') return job.price;
+  return job.agreed_price ?? job.price?.agreed_price ?? job.suggested_price ?? job.price?.suggested_price;
+}
+
 function statusBadge(status) {
   const key = STATUS_LABELS[status] || 'unknown';
   const className = {
@@ -310,12 +342,14 @@ function jobRow(job) {
   viewBtn.addEventListener('click', () => openJobDetail(job.id));
   actionTd.appendChild(viewBtn);
 
-  const cancelBtn = document.createElement('button');
-  cancelBtn.type = 'button';
-  cancelBtn.className = 'btn-sm danger';
-  cancelBtn.textContent = t('jobs.detail.cancelJob');
-  cancelBtn.addEventListener('click', () => openJobCancelDialog(job));
-  actionTd.appendChild(cancelBtn);
+  if (CANCELLABLE.has(job.status)) {
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'btn-sm danger';
+    cancelBtn.textContent = t('jobs.detail.cancelJob');
+    cancelBtn.addEventListener('click', () => openJobCancelDialog(job));
+    actionTd.appendChild(cancelBtn);
+  }
 
   tr.appendChild(actionTd);
 
@@ -361,15 +395,15 @@ export async function openJobDetail(jobId) {
     body.appendChild(detail('jobs.detail.pickup', job.pickup_address || job.location?.address || '—'));
     body.appendChild(detail('jobs.detail.dropoff', job.dropoff_address || job.destination?.address || '—'));
     body.appendChild(detail('jobs.detail.recipient', job.recipient?.name || '—'));
-    body.appendChild(detail('jobs.detail.package', job.package?.description || job.package_details || '—'));
-    const price = job.price?.amount ?? job.price ?? job.agreed_price ?? job.suggested_price;
+    body.appendChild(detail('jobs.detail.package', packageText(job)));
+    const price = jobPrice(job);
     body.appendChild(detail('jobs.detail.price', price === undefined || price === null ? '—' : `${num(price).toFixed(2)} EGP`));
     body.appendChild(detail('jobs.detail.payment', job.payment_method || '—'));
     body.appendChild(detail('jobs.detail.escrow', job.locked_escrow_amount === undefined ? '—' : `${num(job.locked_escrow_amount).toFixed(2)} EGP`));
     const flags = job.reconciliation || job.reconciliation_flags;
     body.appendChild(detail('jobs.detail.reconciliation', flags ? JSON.stringify(flags) : '—'));
-    body.appendChild(detail('jobs.detail.created', job.created_at || '—'));
-    body.appendChild(detail('jobs.detail.updated', job.updated_at || '—'));
+    body.appendChild(detail('jobs.detail.created', dateText(job.created_at)));
+    body.appendChild(detail('jobs.detail.updated', dateText(job.updated_at)));
   }
 
   const history = document.getElementById('job-detail-history');
@@ -383,11 +417,16 @@ export async function openJobDetail(jobId) {
         const row = el('div', 'job-history-entry');
         row.appendChild(statusBadge(entry.status));
         row.appendChild(document.createTextNode(' '));
-        row.appendChild(el('span', 'muted small', entry.timestamp || ''));
+        row.appendChild(el('span', 'muted small', dateText(entry.at)));
         history.appendChild(row);
       }
     }
   }
+
+  const cancelBtn = document.getElementById('job-detail-cancel-job');
+  if (cancelBtn) cancelBtn.hidden = !CANCELLABLE.has(job.status);
+  const codBtn = document.getElementById('job-detail-complete-cod');
+  if (codBtn) codBtn.hidden = !canCompleteCod(job);
 
   openDialog('job-detail-dialog');
 }

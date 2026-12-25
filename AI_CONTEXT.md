@@ -49,6 +49,24 @@ rebuilt as a twelve-page ops console by CONSOLE-V2.
 
 ## Recent Changes
 
+### CONSOLE-FIX-1: misplaced pages and wrong actions
+
+- The audit, versions and notifications sections were outside `<main>`, so
+  they rendered as a second column beside the stuck-COD banner. Every page
+  section must stay inside `<main id="console-main">` (`web/shell_test.js`).
+- Sign-in checks the token with `GET /api/me`. It used `/api/queue`, which
+  signs every pending applicant's document URLs.
+- The header shows the reviewer's `name` (`/auth/reviewer/verify` answers
+  `{id, name}`).
+- Job cancel and complete-stuck-COD are offered only in the statuses
+  user-service accepts. The job detail reads the live response shape: `price`
+  as an object, `package` as `{size, notes}`, history time in `at`.
+- The tickets and payouts badges count waiting items (`status=pending`,
+  `status=requested`) and no longer follow the page's filter.
+- `alert()` is gone from the page modules; failures use the toast.
+- An i18n key must not be both a string and a group: `tickets.resolve` was,
+  and the button showed the raw key.
+
 ### CONSOLE-CACHE: static asset revalidation and content ETags
 
 - **Item 1 (Static revalidation)**: Every static UI response served by
