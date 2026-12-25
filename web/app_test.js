@@ -19,6 +19,7 @@ test('api() calls logout and throws on HTTP 401', async () => {
     storage: signedInStorage(),
     fetch: async () => jsonResponse({ error: 'unauthorized' }, 401),
   });
+  env.ctx.setLanguage('en');
   env.store.set(TOKEN_KEY, TOKEN);
 
   await assert.rejects(

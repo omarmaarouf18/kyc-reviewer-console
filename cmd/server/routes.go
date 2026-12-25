@@ -53,6 +53,10 @@ func apiRoutes(p *proxy.ReviewerProxy) []route {
 		{"/api/payouts/reject", post, p.RejectPayout},
 		{"/api/payouts/reveal-account", post, p.RevealPayoutAccount},
 		{"/api/me", get, p.Me},
+		{"/api/team", []string{http.MethodGet, http.MethodPost}, p.Team},
+		{"/api/team/{id}/role", post, p.TeamRole},
+		{"/api/team/{id}/stop", post, p.TeamStop},
+		{"/api/team/{id}/token", post, p.TeamToken},
 		{"/api/audit", get, p.Audit},
 		{"/api/version", []string{http.MethodGet, http.MethodPut}, p.Version},
 		{"/api/notifications/send", post, p.NotificationSend},
@@ -137,6 +141,7 @@ var staticFiles = map[string]string{
 	"/js/pages/audit.js":         "js/pages/audit.js",
 	"/js/pages/versions.js":      "js/pages/versions.js",
 	"/js/pages/notifications.js": "js/pages/notifications.js",
+	"/js/pages/team.js":          "js/pages/team.js",
 	// Bundled IBM Plex Sans Arabic (CONSOLE-V2 item 2), OFL license in web/fonts/.
 	"/fonts/IBMPlexSansArabic-Regular.woff2":  "fonts/IBMPlexSansArabic-Regular.woff2",
 	"/fonts/IBMPlexSansArabic-Medium.woff2":   "fonts/IBMPlexSansArabic-Medium.woff2",

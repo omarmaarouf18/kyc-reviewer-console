@@ -74,5 +74,5 @@ Internal Microservice (auth-service / user-service / chat-service)
 1. **No Admin Capabilities in Consumer Binaries**: All administrative review, suspension, dispute override, tier activation, and ticket resolution surfaces live exclusively in this repository.
 2. **Internal Network Placement**: This console must remain deployed inside the private network (`saas-net`) with access to `INTERNAL_SERVICE_TOKEN`. It is never exposed directly via public gateway route rewrites.
 3. **No Self-Service Admin Provisioning**: Reviewer credentials are created strictly via `cmd/onboard-reviewer` CLI; no public registration or self-service signup endpoints exist.
-4. **Uniform Permission Model**: A single authenticated reviewer level governs the console; all reviewers have uniform access across all 6 modules.
+4. **Staff Levels**: support, manager and admin (saas-core ADR-0033). The services enforce them; admins manage the staff on the Console team page.
 

@@ -73,9 +73,15 @@
         <button id="tab-notifications-btn" data-min-role="manager" class="nav-item" type="button">
           <span data-i18n="nav.notifications">الإشعارات</span>
         </button>
+        <button id="tab-team-btn" data-min-role="admin" class="nav-item" type="button">
+          <span data-i18n="nav.team">فريق الكونسول</span>
+        </button>
       </nav>
 
       <main id="console-main">
+
+        <!-- The signed-in reviewer's token is about to expire. -->
+        <p id="token-expiry-banner" class="banner banner-warning" role="status" hidden></p>
 
         <!-- Stuck COD jobs waiting for an escrow reconciliation (shell level,
              visible on every page). -->
@@ -612,6 +618,32 @@
       <menu class="page-actions">
         <button id="versions-update-btn" type="button" data-i18n="versions.update">تحديث سياسة الإصدارات</button>
       </menu>
+    </section>
+
+    <!-- Console team (ADMIN_API § 14) -->
+    <section id="team-section" hidden>
+      <header>
+        <h2 data-i18n="team.title">فريق الكونسول</h2>
+        <div class="row-actions">
+          <button id="refresh-team-btn" type="button" class="secondary" data-i18n="team.refresh">تحديث</button>
+          <button id="team-add-btn" type="button" data-i18n="team.add">إضافة موظف</button>
+        </div>
+      </header>
+      <p class="muted" data-i18n="team.intro"></p>
+      <p id="team-error" class="error banner" hidden></p>
+      <table id="team-table">
+        <thead>
+          <tr>
+            <th data-i18n="team.col.member">الموظف</th>
+            <th data-i18n="team.col.role">المستوى</th>
+            <th data-i18n="team.col.access">الدخول</th>
+            <th data-i18n="team.col.expires">الرمز بينتهي</th>
+            <th data-i18n="team.col.added">اتضاف</th>
+            <th data-i18n="team.col.action">إجراء</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
     </section>
 
     <!-- Admin announcements & broadcast notifications (ADMIN_API § 12) -->

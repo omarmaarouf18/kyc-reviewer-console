@@ -2,6 +2,7 @@
 // logout() path used by Sign out, any 401 and the idle timeout.
 
 import state, { resetSessionState } from './state.js';
+import { removeDynamicDialogs } from './ui/dialog.js';
 
 export const lastActivityKey = 'reviewer_last_activity';
 
@@ -17,6 +18,7 @@ function clearSessionDom() {
   // Rendered reviewer data must not survive the session in the DOM.
   for (const tbody of document.querySelectorAll('table tbody')) tbody.textContent = '';
   for (const dlg of document.querySelectorAll('dialog')) dlg.close();
+  removeDynamicDialogs(); // one of them can hold a new token
   for (const id of ['ticket-chat-messages', 'resolve-dispute-details', 'resolve-ticket-details', 'user-docs-links', 'user-docs-status-bar', 'reviewer-identity', 'overview-grid', 'job-detail-body', 'job-detail-history', 'job-detail-target']) {
     const node = document.getElementById(id);
     if (node) node.textContent = '';
@@ -27,7 +29,7 @@ function clearSessionDom() {
   if (chatCard) chatCard.hidden = true;
 
   // Overlays: the account drawer and the KYC review panel.
-  for (const id of ['account-drawer', 'account-drawer-backdrop', 'kyc-panel', 'cod-banner']) {
+  for (const id of ['account-drawer', 'account-drawer-backdrop', 'kyc-panel', 'cod-banner', 'token-expiry-banner']) {
     const node = document.getElementById(id);
     if (node) node.hidden = true;
   }

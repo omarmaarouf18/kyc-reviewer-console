@@ -40,16 +40,16 @@ async function signIn(role, overrides = {}) {
   return { env, calls };
 }
 
-const hiddenTabs = (env) => ['queue', 'accounts', 'jobs', 'reconciliation', 'subscriptions', 'services', 'tickets', 'payouts', 'audit', 'versions', 'notifications']
+const hiddenTabs = (env) => ['queue', 'accounts', 'jobs', 'reconciliation', 'subscriptions', 'services', 'tickets', 'payouts', 'audit', 'versions', 'notifications', 'team']
   .filter((n) => env.doc.getElementById(`tab-${n}-btn`).hidden);
 const buttons = (env, selector) => env.doc.querySelectorAll(selector).map((tr) => tr.querySelectorAll('button').map((b) => b.textContent));
 
 test('the navigation shows only the pages of the level', async () => {
   for (const [role, hidden] of [
-    ['support', ['queue', 'payouts', 'versions', 'notifications']],
-    ['manager', ['versions']],
+    ['support', ['queue', 'payouts', 'versions', 'notifications', 'team']],
+    ['manager', ['versions', 'team']],
     ['admin', []],
-    ['something-new', ['queue', 'payouts', 'versions', 'notifications']],
+    ['something-new', ['queue', 'payouts', 'versions', 'notifications', 'team']],
     [undefined, []], // a service without levels refuses nothing
   ]) {
     const { env } = await signIn(role);

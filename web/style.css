@@ -490,6 +490,18 @@ h2 { font-size: 1.15rem; margin: 0; }
   white-space: nowrap;
 }
 
+.row-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+/* A new console token, shown once: long, unbroken and easy to select. */
+.token-box {
+  display: block;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
 /* ---- Segmented switch ------------------------------------------------------ */
 
 .segmented {
@@ -825,6 +837,8 @@ dialog::backdrop { background: rgba(13, 19, 33, 0.55); }
 
 dialog menu { display: flex; justify-content: flex-end; gap: 0.5rem; padding: 0; margin: 1rem 0 0; }
 dialog .doc-grid { margin-bottom: 0.75rem; }
+dialog .field-group { border-top: 0; padding-top: 0; gap: 0; }
+dialog .field-group p { margin: -0.4rem 0 0.75rem; }
 
 .warning-callout {
   background: var(--danger-bg);
@@ -1071,6 +1085,7 @@ code {
   unicode-bidi: isolate;
 }
 
+dialog input[type="text"],
 dialog select {
   display: block;
   width: 100%;
