@@ -108,6 +108,7 @@ func TestUpstreamErrors_OnlyJSONContractRelayed(t *testing.T) {
 		{"html gateway page", "text/html", "<html><body>nginx 502</body></html>", 502, `{"error":"upstream error"}`},
 		{"json without error field", "application/json", `{"stack":"/srv/x.go:1"}`, 500, `{"error":"upstream error"}`},
 		{"json contract", "application/json", `{"error":"reason is required","code":"bad_request","request_id":"r1","debug":"internal"}`, 400, `{"error":"reason is required","code":"bad_request","request_id":"r1"}`},
+		{"required level", "application/json", `{"error":"insufficient_role","code":"insufficient_role","required_role":"admin"}`, 403, `{"error":"insufficient_role","code":"insufficient_role","required_role":"admin"}`},
 		{"json 503 with message", "application/json; charset=utf-8", `{"error":"service_unavailable","message":"Authentication service is temporarily unavailable."}`, 503, `{"error":"service_unavailable","message":"Authentication service is temporarily unavailable."}`},
 		{"json 401", "application/json", `{"error":"invalid reviewer token"}`, 401, `{"error":"invalid reviewer token"}`},
 	}

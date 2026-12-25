@@ -199,7 +199,7 @@ func (p *ReviewerProxy) forwardToService(w http.ResponseWriter, r *http.Request,
 
 // relayResponse streams a successful upstream response through unchanged.
 // Error responses (>= 400) are reduced to the services' JSON error contract
-// ({"error", "message", "code", "request_id"}); anything else — plain-text
+// ({"error", "message", "code", "request_id", "required_role"}); anything else — plain-text
 // panics, HTML error pages, unexpected fields — becomes a generic message
 // with the same status, so upstream internals never reach the browser.
 func relayResponse(w http.ResponseWriter, resp *http.Response, path string) {
@@ -226,6 +226,8 @@ type upstreamError struct {
 	Message   string `json:"message,omitempty"`
 	Code      string `json:"code,omitempty"`
 	RequestID string `json:"request_id,omitempty"`
+	// RequiredRole comes with code insufficient_role (ADR-0033).
+	RequiredRole string `json:"required_role,omitempty"`
 }
 
 func safeErrorBody(resp *http.Response) []byte {
