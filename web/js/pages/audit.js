@@ -158,7 +158,7 @@ function auditRow(entry) {
   tr.appendChild(sourceTd);
 
   const actorTd = document.createElement('td');
-  actorTd.appendChild(entry.actor_id ? el('code', '', entry.actor_id) : el('span', 'muted', '—'));
+  actorTd.appendChild(entry.actor_id ? el('code', 'nowrap', entry.actor_id) : el('span', 'muted', '—'));
   tr.appendChild(actorTd);
 
   const actionTd = document.createElement('td');

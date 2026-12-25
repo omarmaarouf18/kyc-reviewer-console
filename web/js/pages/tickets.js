@@ -232,7 +232,7 @@ function ticketRow(ticket) {
 
   // Assigned Agent
   const agentTd = document.createElement('td');
-  agentTd.appendChild(ticket.assigned_agent_id ? el('code', '', ticket.assigned_agent_id) : el('span', 'muted', t('tickets.unassigned')));
+  agentTd.appendChild(ticket.assigned_agent_id ? el('code', 'nowrap', ticket.assigned_agent_id) : el('span', 'muted', t('tickets.unassigned')));
   tr.appendChild(agentTd);
 
   // Created At
