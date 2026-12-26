@@ -501,7 +501,7 @@ td code.id-tag {
   white-space: nowrap;
   cursor: copy;
 }
-td code.id-tag:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+td code.id-tag:hover, .record-main .id-tag:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 
 .note {
   display: -webkit-box;
@@ -688,18 +688,6 @@ button.work-item:focus-visible { outline-offset: -2px; }
 
 .side-panel-header { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.75rem; }
 
-.drawer-backdrop { position: fixed; inset: 0; z-index: 20; background: rgba(13, 19, 33, 0.45); }
-.drawer {
-  position: fixed;
-  inset-block: 0;
-  inset-inline-end: 0;
-  z-index: 21;
-  width: min(28rem, 100vw);
-  padding: 1.25rem;
-  overflow-y: auto;
-  background: var(--surface);
-  box-shadow: var(--shadow);
-}
 .drawer-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
 
 /* Label and value pairs. */
@@ -732,8 +720,69 @@ td .detail-row { grid-template-columns: 6.5rem minmax(0, 1fr); font-size: 0.8125
 }
 .decision-group label:has(:checked) { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
 
-.doc-grid { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; }
-.doc-status-banner { margin-bottom: 0.75rem; }
+/* Documents open by themselves, side by side. */
+.doc-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 0.75rem; }
+.doc-tile { margin: 0; }
+.doc-tile figcaption { padding-top: 0.3rem; color: var(--text-2); font-size: 0.8125rem; }
+.doc-frame { display: grid; place-items: center; height: 8rem; overflow: hidden; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-control); }
+button.doc-open { width: 100%; height: 100%; min-height: 0; padding: 0; border-radius: 0; background: none; color: var(--link); cursor: zoom-in; }
+button.doc-open:hover { background: var(--hover); }
+.doc-open img { width: 100%; height: 100%; object-fit: contain; }
+
+/* ---- One account or service ------------------------------------------------------ */
+
+.back-link { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--text-2); text-decoration: none; }
+.back-link:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.back-link .icon { width: 1rem; height: 1rem; }
+[dir="ltr"] .back-link .icon { transform: scaleX(-1); }
+.record-link { color: inherit; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+.record-link:hover { color: var(--link); text-decoration-color: currentColor; }
+
+.profile { display: grid; gap: 1rem; }
+.profile-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem; padding: 1.1rem 1.25rem; }
+.profile-head > .warning-callout { flex: 1 1 100%; margin: 0; }
+.profile-head > .drawer-actions { margin: 0; }
+.profile-who { min-width: 0; }
+.profile-name { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; }
+.profile-name h2 { margin: 0; overflow-wrap: anywhere; font-size: 1.375rem; }
+.profile-who .entity-line { margin-top: 0.25rem; gap: 0.1rem 0.9rem; font-size: 0.875rem; }
+.profile-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem); gap: 1rem; align-items: start; }
+.profile-main, .profile-side, .profile-slot { display: grid; gap: 1rem; min-width: 0; }
+.profile-slot:empty { display: none; }
+.profile-panel { padding: 1rem 1.25rem; }
+.profile-panel h3 { margin: 0 0 0.6rem; }
+.profile-panel h4 { margin: 1rem 0 0.4rem; color: var(--text-2); font-size: 0.875rem; font-weight: 600; }
+.profile-panel h3 + h4 { margin-top: 0; }
+.profile-panel > .doc-tiles + .profile-facts { margin-top: 0.9rem; }
+.profile-side .detail-row { grid-template-columns: 7.5rem minmax(0, 1fr); }
+.profile-lead { margin: 0 0 0.4rem; font-weight: 500; }
+.profile-empty, .profile-hidden { margin: 0; }
+.count-list + .profile-records { margin-top: 0.25rem; }
+#service-page figcaption { display: none; } /* the panel says it */
+.profile-more { display: inline-block; margin-top: 0.6rem; }
+.profile-records { margin: 0; padding: 0; list-style: none; }
+.profile-records li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 1rem; padding: 0.55rem 0; border-bottom: 1px solid var(--border); }
+.profile-records li:last-child { padding-bottom: 0; border-bottom: 0; }
+.record-main { min-width: 0; overflow-wrap: anywhere; }
+.record-main > .record-link { font-weight: 500; }
+.record-main .id-tag { display: block; color: var(--muted); font-size: 0.8125rem; cursor: copy; }
+.record-side { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
+.count-list { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; margin: 0; padding: 0; list-style: none; color: var(--text-2); font-size: 0.875rem; }
+.count-list strong { margin-inline-end: 0.35rem; color: var(--text); }
+
+/* ---- Custom roles ------------------------------------------------------------------ */
+
+#roles-panel { margin-top: 1.25rem; }
+.panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 1rem; }
+.panel-head h3, .panel-head p { margin: 0; }
+.permission-list { margin: 1rem 0; padding: 0; border: 0; }
+.permission-list legend { margin-bottom: 0.35rem; padding: 0; font-weight: 500; }
+.permission { display: flex; align-items: flex-start; gap: 0.65rem; margin: 0; padding: 0.45rem 0; border-bottom: 1px solid var(--border); font-weight: 400; cursor: pointer; }
+.permission:last-child { border-bottom: 0; }
+.permission-under { padding-inline-start: 1.75rem; }
+.permission input { flex: none; margin-top: 0.3rem; }
+.permission strong { display: block; font-weight: 500; }
+.permission:has(:disabled) { color: var(--muted); cursor: not-allowed; }
 
 /* ---- Ticket chat --------------------------------------------------------------- */
 
@@ -900,7 +949,7 @@ dialog label.checkbox-label, .checkbox-label { display: flex; align-items: cente
   body { font-size: 0.9375rem; }
   /* Smaller text makes iPhones zoom in on every field. */
   input[type], select, textarea { font-size: 1rem; }
-  body:has(:is(.drawer, .side-panel, .ticket-chat-card, .nav-backdrop):not([hidden])) { overflow: hidden; }
+  body:has(:is(.side-panel, .ticket-chat-card, .nav-backdrop):not([hidden])) { overflow: hidden; }
 
   /* Top bar */
   #console-topbar { flex-wrap: wrap; gap: 0 0.5rem; min-height: 3.5rem; padding: 0.35rem 0.5rem; padding-inline-start: 1rem; }
@@ -919,7 +968,8 @@ dialog label.checkbox-label, .checkbox-label { display: flex; align-items: cente
   /* Bottom bar */
   .bottom-nav {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-auto-flow: column; /* a custom role has fewer pages */
+    grid-auto-columns: minmax(0, 1fr);
     position: fixed;
     inset-inline: 0;
     inset-block-end: 0;
@@ -973,6 +1023,20 @@ dialog label.checkbox-label, .checkbox-label { display: flex; align-items: cente
   .segmented { display: flex; }
   button.segment { flex: 1; }
 
+  /* One account or service, in one column */
+  .profile, .profile-main, .profile-side, .profile-slot, .profile-grid { gap: 0.75rem; }
+  .profile-grid { grid-template-columns: minmax(0, 1fr); }
+  .profile-main, .profile-side { display: contents; }
+  .profile-main > :first-child { order: -2; }
+  .profile-side > :first-child { order: -1; }
+  .profile-head, .profile-panel { padding: 0.9rem 1rem; }
+  .profile-head > .drawer-actions { flex: 1 1 100%; }
+  .doc-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .panel-head { padding: 0 0 0.75rem; }
+  #console-main header:has(.back-link) { flex-wrap: nowrap; }
+  header:has(.back-link) > .back-link { white-space: nowrap; }
+  #app-view header:has(.back-link) > .row-actions { justify-content: flex-end; }
+
   /* Filters: the first field, and the rest behind one button. */
   .panel:has(> .table-scroll) { border: 0; background: none; }
   .toolbar { gap: 0.6rem; padding: 0 0 0.75rem; }
@@ -1021,8 +1085,8 @@ dialog label.checkbox-label, .checkbox-label { display: flex; align-items: cente
   td[data-slot="actions"]:not(:has(button)) { display: none; }
   td .nowrap { white-space: normal; }
   td code.id-tag { max-width: 100%; }
-  .open-row::after { content: ""; position: absolute; inset-block-end: 1.1rem; inset-inline-end: 1.1rem; width: 0.5rem; height: 0.5rem; border: solid var(--muted); border-width: 0 0 2px 2px; transform: rotate(45deg); }
-  [dir="ltr"] .open-row::after { transform: rotate(-135deg); }
+  .open-row:not(:has(.row-actions button))::after { content: ""; position: absolute; inset-block-end: 1.1rem; inset-inline-end: 1.1rem; width: 0.5rem; height: 0.5rem; border: solid var(--muted); border-width: 0 0 2px 2px; transform: rotate(45deg); }
+  [dir="ltr"] .open-row:not(:has(.row-actions button))::after { transform: rotate(-135deg); }
   td .row-actions { gap: 0.5rem; }
   td .row-actions button.btn-sm:is(*, .secondary, .danger) { flex: 1 1 auto; min-height: var(--control); padding-inline: 0.75rem; border-color: var(--border-strong); font-size: 0.875rem; }
   td .row-actions button.btn-sm.danger { border-color: var(--danger-bg); }
@@ -1038,8 +1102,7 @@ dialog label.checkbox-label, .checkbox-label { display: flex; align-items: cente
   /* Details over the whole screen */
   .queue-layout, .split,
   .queue-layout:has(#kyc-panel:not([hidden])), .split:has(#ticket-chat-card:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
-  .drawer-backdrop { display: none; }
-  .drawer, .side-panel, .ticket-chat-card {
+  .side-panel, .ticket-chat-card {
     position: fixed;
     inset: 0;
     z-index: 21;
@@ -1051,12 +1114,11 @@ dialog label.checkbox-label, .checkbox-label { display: flex; align-items: cente
     border-radius: 0;
     animation: screen-in 180ms ease-out;
   }
-  .drawer, .side-panel { padding: 0 1rem calc(1rem + env(safe-area-inset-bottom)); }
+  .side-panel { padding: 0 1rem calc(1rem + env(safe-area-inset-bottom)); }
   .side-panel-header { position: sticky; top: 0; z-index: 1; min-height: 3.5rem; margin-inline: -1rem; padding-inline: 1rem; background: var(--surface); border-bottom: 1px solid var(--border); }
   .drawer-actions button.btn-sm { flex: 1; min-height: var(--control); font-size: 0.875rem; }
   .side-panel menu button { flex: 1; }
   .detail-row { grid-template-columns: 7.5rem minmax(0, 1fr); }
-  .doc-grid button { flex: 1; min-height: var(--control); }
   .chat-header { padding: 0.7rem 1rem; }
   .chat-header > :first-child { padding-inline-end: 8.5rem; }
   .chat-actions button { flex: 1 1 auto; min-height: 2.4rem; padding-inline: 0.5rem; }

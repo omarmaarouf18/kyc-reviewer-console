@@ -1,6 +1,5 @@
-// Staff names: the services record who did something as a staff id. Managers
-// and admins may read the staff list, so for them the console shows names;
-// support sees the id, and their own name.
+// Staff names: the services record who did something as a staff id. Those who
+// may read the staff list see names; the others see the id, and their own name.
 
 import { api } from './api.js';
 import { el } from './dom.js';
@@ -23,9 +22,9 @@ export function setStaff(list) {
 // loadStaff reads the list once per sign-in. The admin list also has the
 // people who were stopped, whose names still stand in old records.
 export function loadStaff() {
-  if (!reviewerRole() || !can('manager')) return Promise.resolve();
+  if (!reviewerRole() || !can('tickets.manage')) return Promise.resolve();
   loading ||= (async () => {
-    const admin = reviewerRole() === 'admin';
+    const admin = can('team.manage');
     try {
       const res = await api(admin ? '/api/team' : '/api/staff');
       if (!res.ok) return;

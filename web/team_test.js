@@ -43,9 +43,9 @@ test('the list shows each member with the actions that apply to them', async () 
   const [me, rana, old] = rows(env);
   assert.match(me.textContent, /Omar \(you\)/);
   assert.deepEqual(labels(me), ['New token'], 'nobody stops or re-levels themselves');
-  assert.deepEqual(labels(rana), ['New token', 'Change level', 'Stop']);
+  assert.deepEqual(labels(rana), ['New token', 'Change role', 'Stop']);
   assert.match(rana.textContent, /Counts from the first sign-in/);
-  assert.deepEqual(labels(old), ['Restore with a new token', 'Change level']);
+  assert.deepEqual(labels(old), ['Change role']);
   assert.match(old.textContent, /Stopped 5 March 2026 by Omar/);
 });
 
@@ -62,7 +62,7 @@ test('adding a member shows the token once and leaves nothing behind', async () 
 
   $('team-add-dialog-reason').value = 'new hire';
   await submit(dlg);
-  assert.deepEqual(posts()[0].body, { id: 'sara', name: 'Sara', role: 'support', reason: 'new hire', confirm_id: '' });
+  assert.deepEqual(posts()[0].body, { id: 'sara', name: 'Sara', role: 'support', reason: 'new hire' });
   assert.match($('team-token-dialog').textContent, /rev-secret/);
   $('team-token-dialog').querySelectorAll('button')[1].click();
   assert.equal($('team-token-dialog'), null);
@@ -82,19 +82,75 @@ test('signing out removes a token that is still on the page', async () => {
   assert.equal($('team-token-dialog'), null);
 });
 
-test('making someone an admin asks to type their id', async () => {
-  const { env, $, posts } = await signIn({ answers: { 'POST /api/team/rana/role': () => jsonResponse({ member: TEAM[1] }) } });
+const ROLES = {
+  roles: [{ id: 'role-1', name: 'Photo review', permissions: ['services.view'], members: 1, created_at: '2026-02-05T10:00:00Z' }],
+  permissions: [
+    { permission: 'services.view', level: 'support', critical: false },
+    { permission: 'contact.view', level: 'manager', critical: false },
+    { permission: 'jobs.view', level: 'support', critical: false },
+    { permission: 'jobs.cancel', level: 'support', critical: false, needs: ['jobs.view'] },
+    { permission: 'accounts.stop', level: 'manager', critical: true },
+  ],
+};
+const withRoles = (answers = {}) => signIn({ answers: { 'GET /api/roles': () => jsonResponse(ROLES), ...answers } });
+
+test('admin is never a choice, and a custom role is given by its id', async () => {
+  const { env, $, posts } = await withRoles({ 'POST /api/team/rana/role': () => jsonResponse({ member: TEAM[1] }) });
   env.ctx.openRoleDialog(TEAM[1]);
-  const confirmBlock = $('team-role-confirm').parentNode.parentNode;
-  assert.equal(confirmBlock.hidden, true);
   const select = $('team-role-select');
-  select.value = 'admin';
-  select.dispatchEvent({ type: 'change' });
-  assert.equal(confirmBlock.hidden, false);
-  $('team-role-confirm').value = 'rana';
-  $('team-role-dialog-reason').value = 'second admin';
+  assert.deepEqual(select.querySelectorAll('option').map((o) => o.value), ['support', 'manager', 'custom:role-1']);
+  select.value = 'custom:role-1';
+  $('team-role-dialog-reason').value = 'one task';
   await submit($('team-role-dialog'));
-  assert.deepEqual(posts()[0].body, { role: 'admin', reason: 'second admin', confirm_id: 'rana' });
+  assert.deepEqual(posts()[0].body, { role: 'custom', custom_role_id: 'role-1', reason: 'one task' });
+});
+
+const box = (dlg, permission) => dlg.querySelectorAll('input').find((i) => i.value === permission);
+const tick = (dlg, permission, on = true) => {
+  const input = box(dlg, permission);
+  input.checked = on;
+  input.dispatchEvent({ type: 'change' });
+};
+
+test('a custom role starts empty, adds nothing by itself and says what it opens', async () => {
+  const { env, $, posts } = await withRoles({ 'POST /api/roles': () => jsonResponse({ role: {} }, 201) });
+  $('role-add-btn').click();
+  const dlg = $('role-dialog');
+  assert.equal(dlg.querySelectorAll('input').filter((i) => i.checked).length, 0);
+  assert.equal(box(dlg, 'accounts.stop'), undefined, 'a critical permission is not offered');
+  assert.equal(box(dlg, 'jobs.cancel').disabled, true);
+  assert.match(dlg.textContent, /Choose "Jobs" first/);
+
+  $('role-name').value = 'Jobs desk';
+  $('role-dialog-reason').value = 'season';
+  tick(dlg, 'contact.view');
+  await submit(dlg);
+  assert.equal(posts().length, 0);
+  assert.match(dlg.textContent, /This role opens no page/);
+
+  tick(dlg, 'contact.view', false);
+  tick(dlg, 'jobs.view');
+  assert.equal(box(dlg, 'jobs.cancel').disabled, false);
+  assert.equal(box(dlg, 'jobs.cancel').checked, false, 'nothing is ticked by itself');
+  tick(dlg, 'jobs.cancel');
+  tick(dlg, 'jobs.view', false);
+  assert.equal(box(dlg, 'jobs.cancel').checked, false);
+  tick(dlg, 'jobs.view');
+  assert.match(dlg.textContent, /Opens only these pages: Jobs/i);
+  await submit(dlg);
+  assert.deepEqual(posts()[0].body, { name: 'Jobs desk', permissions: ['jobs.view'], reason: 'season' });
+});
+
+test('a role that someone holds cannot be deleted', async () => {
+  const { env } = await withRoles();
+  const [edit, remove] = env.doc.querySelectorAll('#roles-table tbody tr')[0].querySelectorAll('button');
+  assert.equal(edit.textContent, 'Edit');
+  assert.equal(remove.disabled, true);
+});
+
+test('a service from before the custom roles shows no roles panel', async () => {
+  const { $ } = await signIn({ answers: { 'GET /api/roles': () => jsonResponse({}, 404) } });
+  assert.equal($('roles-panel').hidden, true);
 });
 
 test('a refusal is explained in the dialog, which stays open', async () => {

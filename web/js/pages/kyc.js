@@ -3,7 +3,7 @@
 //
 // The queue is a list + side panel: picking a row (click, Enter, or the
 // arrow/j/k shortcuts) opens the review panel with the submission details,
-// its document links and the approve/reject decision. Shortcuts: ↑/↓ (or k/j)
+// its documents and the approve/reject decision. Shortcuts: ↑/↓ (or k/j)
 // move the selection, Enter opens the panel, a approves, r rejects, Esc
 // closes, ? toggles the hint line.
 //
@@ -15,8 +15,10 @@ import { api, isUnauthorized } from '../core/api.js';
 import { addTranslations, t } from '../core/i18n.js';
 import state from '../core/state.js';
 import { badge, detailRow, el, entity, hide, idTag, setBadge, show } from '../core/dom.js';
+import { documentSlots, documentTiles, freeDocuments } from '../core/documents.js';
+import { accountLink } from '../core/links.js';
+import { can } from '../core/roles.js';
 import { labelCells, markUpdated, rowActions, tableRow, openRow, rowName } from '../core/ui/table.js';
-import { toast } from '../core/ui/toast.js';
 
 addTranslations('kyc', {
   ar: {
@@ -34,7 +36,7 @@ addTranslations('kyc', {
     owner: 'صاحب نشاط (KYB)',
     employee: 'مندوب (KYE)',
     noUsername: 'بدون اسم مستخدم',
-    openFailed: 'المستند ما اتفتحش: {error}',
+    documentCount: 'مستندات: {count}',
     open: 'فتح',
     panel: {
       title: 'تفاصيل المراجعة',
@@ -81,7 +83,7 @@ addTranslations('kyc', {
     owner: 'Owner (KYB)',
     employee: 'Employee (KYE)',
     noUsername: '(no username)',
-    openFailed: 'The document could not be opened: {error}',
+    documentCount: 'Documents: {count}',
     open: 'Open',
     panel: {
       title: 'Review details',
@@ -158,11 +160,19 @@ export async function loadQueue() {
   labelCells(tbody);
 }
 
+// showQueue is the page; #/queue?id= also opens that person's review.
+export async function showQueue(params) {
+  closeReviewPanel();
+  await loadQueue();
+  const index = state.queueState.submissions.findIndex((s) => s.user_id === params?.get('id'));
+  if (index >= 0) selectQueueRow(index, true);
+}
+
 function queueRow(s, index) {
   const slots = documentSlots(s);
   const docs = !slots.length && s.document_errors?.length
     ? el('span', 'error', s.document_errors.join(', '))
-    : rowActions(...slots.map(([name, url]) => [name, 'secondary', () => openDocument(url)]));
+    : el('span', 'nowrap', t('kyc.documentCount', { count: slots.length }));
   const tr = tableRow(
     entity(rowName(s.username || t('kyc.noUsername')), s.email, idTag(s.user_id)),
     s.role === 'owner' ? t('kyc.owner') : t('kyc.employee'),
@@ -172,16 +182,6 @@ function queueRow(s, index) {
   );
   tr.setAttribute('data-index', String(index));
   return openRow(tr, () => selectQueueRow(index, true));
-}
-
-// documentSlots lists the signed document links of a submission (if any).
-function documentSlots(s) {
-  return [
-    [t('kycdocs.idFront'), s.id_front_url],
-    [t('kycdocs.idBack'), s.id_back_url],
-    [t('kycdocs.selfie'), s.selfie_url],
-    [t('kycdocs.business'), s.business_proof_url],
-  ].filter(([, url]) => url);
 }
 
 // selectQueueRow moves the selection and optionally opens the review panel.
@@ -213,7 +213,7 @@ export function openReviewPanel(submission) {
   const details = document.getElementById('kyc-panel-details');
   if (details) {
     details.textContent = '';
-    details.appendChild(detailRow(t('kyc.panel.username'), submission.username || ''));
+    details.appendChild(detailRow(t('kyc.panel.username'), accountLink(submission.user_id, submission.username)));
     details.appendChild(detailRow(t('kyc.panel.email'), submission.email || ''));
     details.appendChild(detailRow(t('kyc.panel.role'), submission.role === 'owner' ? t('kyc.owner') : t('kyc.employee')));
     details.appendChild(detailRow(t('kyc.panel.userId'), submission.user_id || '', 'code'));
@@ -224,16 +224,10 @@ export function openReviewPanel(submission) {
   const docsError = document.getElementById('kyc-panel-docs-error');
   if (docs) {
     docs.textContent = '';
+    freeDocuments();
     const slots = documentSlots(submission);
     if (slots.length) {
-      for (const [label, url] of slots) {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'btn-sm secondary';
-        b.textContent = label;
-        b.addEventListener('click', () => openDocument(url));
-        docs.appendChild(b);
-      }
+      docs.appendChild(documentTiles(slots));
       if (docsError) docsError.hidden = true;
     } else {
       if (submission.document_errors?.length) {
@@ -266,6 +260,7 @@ export function openReviewPanel(submission) {
 // closeReviewPanel hides the panel and clears its target.
 export function closeReviewPanel() {
   state.queueState.current = null;
+  freeDocuments();
   hide(document.getElementById('kyc-panel'));
 }
 
@@ -280,6 +275,7 @@ export function syncReasonRequirement() {
 }
 
 export async function submitReview() {
+  if (!can('documents.decide')) return;
   const submission = state.queueState.current;
   if (!submission) {
     showPanelError(t('kyc.panel.noSelection'));
@@ -333,32 +329,6 @@ function showPanelError(msg) {
   }
 }
 
-export async function openDocument(signedUrl) {
-  try {
-    const viewToken = new URL(signedUrl, location.href).searchParams.get('token');
-    const res = await api(`/api/documents/view?token=${encodeURIComponent(viewToken)}`);
-    if (!res.ok) {
-      toast(`Document could not be loaded (HTTP ${res.status})`, 'error');
-      return;
-    }
-    const url = safeBlobUrl(await res.blob());
-    window.open(url, '_blank', 'noopener');
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-  } catch (e) {
-    if (isUnauthorized(e)) return;
-    toast(t('kyc.openFailed', { error: e.message || t('label.network') }), 'error');
-  }
-}
-
-export function safeBlobUrl(blob) {
-  // Documents and attachments are opened from blob: URLs, which inherit this
-  // origin. Only render types that cannot run script; anything else is
-  // handed to the browser as a download.
-  const inlineBlobTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'application/pdf'];
-  const type = inlineBlobTypes.includes(blob.type) ? blob.type : 'application/octet-stream';
-  return URL.createObjectURL(new Blob([blob], { type }));
-}
-
 // toggleShortcutsHint shows/hides the keyboard hint line under the table.
 export function toggleShortcutsHint() {
   const hint = document.getElementById('queue-shortcuts-hint');
@@ -404,6 +374,7 @@ export function onQueueShortcut(e) {
     else if (rows.length) selectQueueRow(0, true);
     return;
   }
+  if (!can('documents.decide') && 'aArR'.includes(key)) return;
   if (key === 'a' || key === 'A') {
     const rows = state.queueState.submissions;
     if (!rows.length) return;

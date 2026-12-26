@@ -1,17 +1,19 @@
 // Accounts directory & suspensions (ADR-0022): search, role/status filters,
-// suspend / reactivate with mandatory reason, KYC docs viewer entry point.
+// suspend / reactivate with a mandatory reason. A row opens the account's own
+// page (pages/account.js).
 
 import { api, isUnauthorized, readError } from '../core/api.js';
-import { badge, detailRow, el, entity, hide, idTag, note, show, verificationBadgeClass } from '../core/dom.js';
+import { badge, el, entity, hide, idTag, note, show, verificationBadgeClass } from '../core/dom.js';
 import { formatDate } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
 import { label, verificationLabel } from '../core/labels.js';
-import { askApproval, askText } from '../core/approvals.js';
+import { askApproval, orAsk } from '../core/approvals.js';
+import { rememberPeople } from '../core/links.js';
 import { can } from '../core/roles.js';
+import * as router from '../core/router.js';
 import state from '../core/state.js';
 import { openDialog, closeDialog } from '../core/ui/dialog.js';
 import { changePage, rowActions, tableController, tableRow, openRow, rowName } from '../core/ui/table.js';
-import { openUserDocsDialog } from './kycdocs.js';
 import { toast } from '../core/ui/toast.js';
 
 addTranslations('accounts', {
@@ -24,24 +26,6 @@ addTranslations('accounts', {
       created: 'تاريخ الإنشاء',
       action: 'إجراء',
     },
-    drawer: {
-      title: 'تفاصيل الحساب',
-      close: 'إغلاق',
-      username: 'اسم المستخدم',
-      email: 'البريد الإلكتروني',
-      role: 'الدور',
-      id: 'معرف المستخدم',
-      kyc: 'حالة التوثيق',
-      standing: 'حالة الحساب',
-      suspensionReason: 'سبب الإيقاف',
-      created: 'تاريخ الإنشاء',
-      kycDocs: 'مستندات التوثيق',
-      suspend: 'إيقاف الحساب',
-      reactivate: 'إعادة التفعيل',
-      active: 'نشط',
-      suspended: 'موقوف',
-      none: 'لا يوجد',
-    },
     title: 'الحسابات',
     refresh: 'تحديث',
     filter: 'بحث',
@@ -51,7 +35,6 @@ addTranslations('accounts', {
     noName: '(من غير اسم)',
     empty: 'مفيش حسابات بالبحث ده.',
     loadFailed: 'الحسابات ما اتحملتش: {error}',
-    docs: 'المستندات',
     suspendAction: 'إيقاف…',
     reactivateAction: 'إعادة تفعيل…',
     target: '{name} ({email})، {role}، معرف {id}',
@@ -84,24 +67,6 @@ addTranslations('accounts', {
       created: 'Created',
       action: 'Action',
     },
-    drawer: {
-      title: 'Account details',
-      close: 'Close',
-      username: 'Username',
-      email: 'Email',
-      role: 'Role',
-      id: 'User ID',
-      kyc: 'Verification status',
-      standing: 'Account status',
-      suspensionReason: 'Suspension reason',
-      created: 'Created',
-      kycDocs: 'KYC documents',
-      suspend: 'Suspend account',
-      reactivate: 'Reactivate account',
-      active: 'Active',
-      suspended: 'Suspended',
-      none: 'None',
-    },
     title: 'Accounts',
     refresh: 'Refresh',
     filter: 'Search',
@@ -111,7 +76,6 @@ addTranslations('accounts', {
     noName: '(no username)',
     empty: 'No accounts match this search.',
     loadFailed: 'Failed to load accounts: {error}',
-    docs: 'Documents',
     suspendAction: 'Suspend…',
     reactivateAction: 'Reactivate…',
     target: '{name} ({email}), {role}, ID {id}',
@@ -165,6 +129,7 @@ export async function loadAccounts() {
   const accounts = data.accounts || [];
   st.total = data.total || 0;
   st.rows = accounts;
+  rememberPeople(accounts);
 
   const table = tableController({
     tbody: document.querySelector('#accounts-table tbody'),
@@ -185,7 +150,7 @@ export async function loadAccounts() {
 }
 
 function accountRow(acc) {
-  const suspended = acc.account_status === 'suspended' || !acc.is_active;
+  const suspended = isSuspended(acc);
   const verification = acc.kyc_status || acc.kye_status;
   const tr = tableRow(
     entity(rowName(acc.username || t('accounts.noName')), acc.email, idTag(acc.id)),
@@ -196,75 +161,22 @@ function accountRow(acc) {
       suspended && acc.suspension_reason ? note(acc.suspension_reason) : null,
     ],
     el('span', 'nowrap', formatDate(acc.created_at)),
-    rowActions(
-      can('manager') && [t('accounts.docs'), 'secondary', () => openUserDocsDialog(acc)],
-      suspended
-        ? [askText(t('accounts.reactivateAction')), 'secondary', () => openReactivateDialog(acc)]
-        : [askText(t('accounts.suspendAction')), 'danger', () => openSuspendDialog(acc)],
-    ),
+    rowActions(standingAction(acc)),
   );
-  // The whole row opens the account drawer.
-  return openRow(tr, () => openAccountDrawer(acc));
+  return openRow(tr, () => openAccount(acc.id));
 }
 
-// openAccountDrawer shows the account detail drawer (overlay) with the
-// account's fields and the actions available for its current standing.
-export function openAccountDrawer(acc) {
-  if (!acc) return;
-  state.targetAccount = acc;
+export const isSuspended = (acc) => acc.account_status === 'suspended' || acc.is_active === false;
 
-  const details = document.getElementById('account-drawer-details');
-  if (details) {
-    details.textContent = '';
-    details.appendChild(detailRow(t('accounts.drawer.username'), acc.username || t('accounts.drawer.none')));
-    details.appendChild(detailRow(t('accounts.drawer.email'), acc.email || t('accounts.drawer.none')));
-    details.appendChild(detailRow(t('accounts.drawer.role'), label('role', acc.role)));
-    details.appendChild(detailRow(t('accounts.drawer.id'), acc.id || '', 'code'));
-    const vStatus = verificationLabel(acc.kyc_status || acc.kye_status);
-    details.appendChild(detailRow(t('accounts.drawer.kyc'), vStatus));
-    const suspended = acc.account_status === 'suspended' || !acc.is_active;
-    details.appendChild(detailRow(t('accounts.drawer.standing'), suspended ? t('accounts.drawer.suspended') : t('accounts.drawer.active')));
-    if (suspended && acc.suspension_reason) {
-      details.appendChild(detailRow(t('accounts.drawer.suspensionReason'), acc.suspension_reason));
-    }
-    details.appendChild(detailRow(t('accounts.drawer.created'), formatDate(acc.created_at)));
-  }
-
-  const actions = document.getElementById('account-drawer-actions');
-  if (actions) {
-    actions.textContent = '';
-  }
-  // KYC documents need the manager level; support asks for the rest.
-  if (actions) {
-    const docsBtn = el('button', 'btn-sm secondary', t('accounts.drawer.kycDocs'));
-    docsBtn.type = 'button';
-    docsBtn.addEventListener('click', () => openUserDocsDialog(acc));
-    if (can('manager')) actions.appendChild(docsBtn);
-
-    const suspended = acc.account_status === 'suspended' || !acc.is_active;
-    const actionBtn = el('button', suspended ? 'btn-sm' : 'btn-sm danger', askText(suspended ? t('accounts.drawer.reactivate') : t('accounts.drawer.suspend')));
-    actionBtn.type = 'button';
-    actionBtn.addEventListener('click', () => {
-      if (suspended) openReactivateDialog(acc);
-      else openSuspendDialog(acc);
-    });
-    actions.appendChild(actionBtn);
-  }
-
-  const err = document.getElementById('account-drawer-error');
-  if (err) {
-    err.textContent = '';
-    err.hidden = true;
-  }
-
-  show(document.getElementById('account-drawer'));
-  show(document.getElementById('account-drawer-backdrop'));
+export function openAccount(id) {
+  router.navigate('account', new URLSearchParams({ id }));
 }
 
-// closeAccountDrawer hides the drawer and its backdrop.
-export function closeAccountDrawer() {
-  hide(document.getElementById('account-drawer'));
-  hide(document.getElementById('account-drawer-backdrop'));
+// standingAction stops a working account and brings back a stopped one.
+export function standingAction(acc) {
+  return orAsk(can('accounts.stop'), isSuspended(acc)
+    ? [t('accounts.reactivateAction'), 'secondary', () => openReactivateDialog(acc)]
+    : [t('accounts.suspendAction'), 'danger', () => openSuspendDialog(acc)]);
 }
 
 function targetText(acc) {
@@ -272,7 +184,7 @@ function targetText(acc) {
 }
 
 export function openSuspendDialog(acc) {
-  if (!can('manager')) return askApproval({ action: 'account.suspend', targetId: acc.id });
+  if (!can('accounts.stop')) return askApproval({ action: 'account.suspend', targetId: acc.id });
   state.targetAccount = acc;
   document.getElementById('suspend-target').textContent =
     targetText(acc);
@@ -311,8 +223,7 @@ export async function submitSuspend() {
 
     closeDialog('suspend-dialog');
     toast(t('accounts.suspend.done'), 'ok');
-    closeAccountDrawer();
-    loadAccounts();
+    router.render(); // the list or the account's page
   } catch (e) {
     if (isUnauthorized(e)) return;
     const err = document.getElementById('suspend-error');
@@ -326,7 +237,7 @@ export async function submitSuspend() {
 }
 
 export function openReactivateDialog(acc) {
-  if (!can('manager')) return askApproval({ action: 'account.reactivate', targetId: acc.id });
+  if (!can('accounts.stop')) return askApproval({ action: 'account.reactivate', targetId: acc.id });
   state.targetAccount = acc;
   document.getElementById('reactivate-target').textContent =
     targetText(acc);
@@ -359,8 +270,7 @@ export async function submitReactivate() {
 
     closeDialog('reactivate-dialog');
     toast(t('accounts.reactivate.done'), 'ok');
-    closeAccountDrawer();
-    loadAccounts();
+    router.render();
   } catch (e) {
     if (isUnauthorized(e)) return;
     const err = document.getElementById('reactivate-error');
@@ -396,15 +306,6 @@ export function wire() {
   if (prev) prev.addEventListener('click', () => changePage(state.accountsState, -1, loadAccounts));
   const next = document.getElementById('accounts-next-btn');
   if (next) next.addEventListener('click', () => changePage(state.accountsState, +1, loadAccounts));
-
-  const drawerClose = document.getElementById('account-drawer-close');
-  if (drawerClose) drawerClose.addEventListener('click', closeAccountDrawer);
-  const drawerBackdrop = document.getElementById('account-drawer-backdrop');
-  if (drawerBackdrop) drawerBackdrop.addEventListener('click', closeAccountDrawer);
-  document.addEventListener('keydown', (e) => {
-    // An open dialog takes the key first.
-    if (e.key === 'Escape' && !document.querySelector('dialog[open]')) closeAccountDrawer();
-  });
 
   const suspendCancel = document.getElementById('suspend-cancel');
   if (suspendCancel) suspendCancel.addEventListener('click', () => closeDialog('suspend-dialog'));

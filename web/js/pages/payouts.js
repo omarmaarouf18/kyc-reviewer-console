@@ -6,7 +6,8 @@ import { badge, el, hide, idTag, note, show } from '../core/dom.js';
 import { formatDateTime, formatMoney } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
 import { label } from '../core/labels.js';
-import { reviewerRole } from '../core/roles.js';
+import { loadPeople, person } from '../core/links.js';
+import { can } from '../core/roles.js';
 import state from '../core/state.js';
 import { changePage, rowActions, tableController, tableRow } from '../core/ui/table.js';
 import { openDialog, closeDialog, confirmWithReason } from '../core/ui/dialog.js';
@@ -110,6 +111,7 @@ export async function loadPayouts() {
     const res = await api(`/api/payouts?${params.toString()}`);
     if (!res.ok) throw new Error(`payouts request failed (${res.status})`);
     data = await res.json();
+    await loadPeople((data.payouts || []).map((p) => p.tenant_id));
   } catch (e) {
     if (isUnauthorized(e)) return;
     const err = document.getElementById('payouts-error');
@@ -155,7 +157,7 @@ function payoutRow(p) {
     const line = el('div', 'entity-line');
     const accountEl = el('code', 'nowrap', account);
     line.appendChild(accountEl);
-    if (reviewerRole() === 'admin') {
+    if (can('payouts.reveal')) {
       const showBtn = el('button', 'link small', t('payouts.reveal.action'));
       showBtn.type = 'button';
       showBtn.addEventListener('click', () => revealPayoutAccount(p, accountEl, showBtn));
@@ -165,13 +167,13 @@ function payoutRow(p) {
   }
   return tableRow(
     el('strong', 'nowrap', formatMoney(p.amount)),
-    idTag(p.tenant_id),
+    person(p.tenant_id),
     method,
     [badge(PAYOUT_BADGE[p.status] || 'badge-pending', label('payout', p.status || 'requested')),
       p.status === 'rejected' && p.rejection_reason ? note(p.rejection_reason) : null],
     el('span', 'nowrap', formatDateTime(p.created_at)),
     idTag(p.id),
-    p.status === 'requested' ? rowActions([t('payouts.reject'), 'danger', () => openRejectPayoutDialog(p)]) : '',
+    p.status === 'requested' && can('payouts.decide') ? rowActions([t('payouts.reject'), 'danger', () => openRejectPayoutDialog(p)]) : '',
   );
 }
 

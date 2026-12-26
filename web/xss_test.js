@@ -103,7 +103,7 @@ test('subscription row renders API fields as text', async () => {
   assertInert(env, 'subscriptions-table');
 });
 
-test('KYC queue row and user-docs status bar render API fields as text', async () => {
+test('KYC queue row renders API fields as text', async () => {
   const env = await loadApp({
     fetch: async (url) => (url.startsWith('/api/queue')
       ? jsonResponse([{ user_id: XSS, username: XSS, email: XSS, role: XSS, document_errors: [XSS] }])
@@ -111,8 +111,6 @@ test('KYC queue row and user-docs status bar render API fields as text', async (
   });
   await env.ctx.loadQueue();
   assertInert(env, 'queue-table');
-  await env.ctx.retrieveUserDocs({ id: 'u1' }, 'audit');
-  assertInert(env, 'user-docs-results');
 });
 
 test('documents with a scriptable content type open as downloads, not inline', async () => {
@@ -121,7 +119,8 @@ test('documents with a scriptable content type open as downloads, not inline', a
   });
   let madeType = null;
   globalThis.URL.createObjectURL = (b) => { madeType = b.type; return 'blob:x'; };
-  await env.ctx.openDocument('/auth/documents/view?token=abc');
+  env.ctx.documentTiles([['id_front', '/api/documents/view?token=abc']]);
+  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
   assert.equal(madeType, 'application/octet-stream');
   await env.ctx.openAttachment('/chat/attachments/view?token=abc');
   assert.equal(madeType, 'application/octet-stream');

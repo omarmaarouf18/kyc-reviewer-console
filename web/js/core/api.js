@@ -10,21 +10,24 @@
 // state. readError() maps response bodies and transport failures to messages.
 
 import { t, addTranslations } from './i18n.js';
+import state from './state.js';
 
 addTranslations('api', {
   ar: {
     insufficientRole: 'الخطوة دي محتاجة صلاحية {role} أو أعلى.',
+    notInRole: 'الخطوة دي مش في الرول بتاعك.',
     sessionEnded: 'الجلسة انتهت أو الرمز مش صحيح.',
     tokenExpired: 'مدة الرمز بتاعك انتهت. اطلب رمز جديد من الأدمن.',
     stopped: 'دخولك للكونسول متوقف. كلم الأدمن.',
-    role: { support: 'خدمة العملاء', manager: 'الإدارة', admin: 'الأدمن' },
+    role: { support: 'خدمة العملاء', manager: 'الإدارة', admin: 'الأدمن', custom: 'رول مخصص' },
   },
   en: {
     insufficientRole: 'This action needs the {role} level or higher.',
+    notInRole: 'Your role does not include this action.',
     sessionEnded: 'Session expired or invalid token.',
     tokenExpired: 'Your token has expired. Ask an admin for a new one.',
     stopped: 'Your access to the console was stopped. Talk to an admin.',
-    role: { support: 'support', manager: 'manager', admin: 'admin' },
+    role: { support: 'support', manager: 'manager', admin: 'admin', custom: 'custom role' },
   },
 });
 
@@ -95,6 +98,7 @@ export async function readError(res, fallbackPrefix, texts = {}) {
 const KNOWN_ROLES = new Set(['support', 'manager', 'admin']);
 
 function insufficientRoleText(role) {
+  if (state.currentReviewer?.role === 'custom') return t('api.notInRole');
   return t('api.insufficientRole', { role: t(`api.role.${KNOWN_ROLES.has(role) ? role : 'manager'}`) });
 }
 

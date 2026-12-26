@@ -1,6 +1,7 @@
 // Session: idle sign-out (30 minutes, checked every 30s) and the single
 // logout() path used by Sign out, any 401 and the idle timeout.
 
+import { freeDocuments } from './documents.js';
 import state, { resetSessionState } from './state.js';
 import { removeDynamicDialogs } from './ui/dialog.js';
 
@@ -19,7 +20,7 @@ function clearSessionDom() {
   for (const tbody of document.querySelectorAll('table tbody')) tbody.textContent = '';
   for (const dlg of document.querySelectorAll('dialog')) dlg.close();
   removeDynamicDialogs(); // one of them can hold a new token
-  for (const id of ['ticket-chat-messages', 'resolve-dispute-details', 'resolve-ticket-details', 'user-docs-links', 'user-docs-status-bar', 'reviewer-identity', 'overview-grid', 'job-detail-body', 'job-detail-history', 'job-detail-target']) {
+  for (const id of ['ticket-chat-messages', 'resolve-dispute-details', 'resolve-ticket-details', 'account-page', 'service-page', 'kyc-panel-details', 'kyc-panel-docs', 'reviewer-identity', 'overview-grid', 'job-detail-body', 'job-detail-history', 'job-detail-target']) {
     const node = document.getElementById(id);
     if (node) node.textContent = '';
   }
@@ -28,17 +29,15 @@ function clearSessionDom() {
   const chatCard = document.getElementById('ticket-chat-card');
   if (chatCard) chatCard.hidden = true;
 
-  // Overlays: the account drawer and the KYC review panel.
-  for (const id of ['account-drawer', 'account-drawer-backdrop', 'kyc-panel', 'cod-banner', 'token-expiry-banner']) {
+  freeDocuments();
+
+  // Overlays and notices.
+  for (const id of ['kyc-panel', 'cod-banner', 'token-expiry-banner']) {
     const node = document.getElementById(id);
     if (node) node.hidden = true;
   }
   const codText = document.getElementById('cod-banner-text');
   if (codText) codText.textContent = '';
-  for (const id of ['account-drawer-details', 'account-drawer-actions']) {
-    const node = document.getElementById(id);
-    if (node) node.textContent = '';
-  }
 
   const appView = document.getElementById('app-view');
   const loginView = document.getElementById('login-view');

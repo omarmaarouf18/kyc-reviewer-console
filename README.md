@@ -17,12 +17,14 @@ No external consumer application can reach administrative endpoints directly —
 
 - **Two-Token Contract**: Reviewers authenticate with their `X-Reviewer-Token` (onboarded server-side via saas-core's `onboard-reviewer` CLI; hashed at rest in `auth_db.reviewers`). The internal service token never reaches the browser.
 - **No Self-Service Admin Accounts**: Reviewer accounts are created exclusively via manual server-side CLI operations (`cmd/onboard-reviewer`). There is no public registration or self-service signup.
-- **Staff levels** (saas-core ADR-0033): every reviewer is `support`, `manager` or `admin`, and each level can do everything the ones below it can. **The services enforce the levels**; the console (`web/js/core/roles.js`) only hides the pages and buttons a level cannot use, and shows a `403 insufficient_role` as a plain message.
+- **Staff levels** (saas-core ADR-0033): every reviewer is `support`, `manager`, `admin` or has a **custom role**. Each of the three levels can do everything the ones below it can; a custom role has only the permissions an admin ticked for it. **The services enforce this**; the console (`web/js/core/roles.js`) only hides the pages and buttons someone cannot use, and shows a `403 insufficient_role` as a plain message.
   - `support`: tickets (resolves only their own), job search and detail (phones masked until a reason is given), cancelling a job no courier has taken, and a view of accounts, disputes, subscriptions and services.
   - `manager`: also KYC review, suspensions, disputes, stuck COD, subscriptions, service moderation, payouts (accounts masked) and notifications to one user or tenant.
   - `admin`: also full payout account details, notifications to a role or everyone, and app versions.
-  - The level comes with `GET /api/me`. A service older than the levels sends none and refuses nothing, so the console then shows everything.
-  - To gate a static element add `data-min-role="manager|admin"`; in page code use `can('manager')`. A gated page also needs `minRole` in `tabs` (`web/js/main.js`).
+  - `custom`: made on the Console Team page for one task. It starts empty, and a critical permission (money, decisions, staff) can never be ticked: the server refuses it when the role is saved and again on every request.
+  - **An admin is made on the server only** (`onboard-reviewer`). No endpoint and no button gives, renews or restores admin access for someone else.
+  - The level and its permissions come with `GET /api/me`. A service older than the levels sends none and refuses nothing, so the console then shows everything.
+  - Gate by permission, never by level: `can('services.moderate')` in page code. What a page needs is written once, in `PAGE_NEEDS` (`web/js/core/pages.js`), which drives the menu, the page guard and the preview in the role editor.
 - **Tab-Scoped Session**: The reviewer token is held in browser `sessionStorage` (closing the tab signs out), with a 30-minute idle sign-out (see [Security](#security)).
 - **Mandatory Reasons**: All destructive and override mutations (KYC rejections, account suspensions, dispute overrides, subscription revocations, ticket resolutions, payout rejections, app version policy updates) strictly enforce mandatory reasons (1–1000 characters) both in the UI and server-side. Activating a subscription and revealing phones or a payout account need one too.
 
@@ -107,7 +109,7 @@ Deploy the container on the same compose network (`saas-net`) so downstream serv
 ## Features (6 Core Modules — Expanded per commit f5b7b6a)
 
 > CONSOLE-V2 rebuild: the console is a native ES module app (no build
-> step) with fourteen pages that share one UI kit (table controller with
+> step) with fourteen pages, plus one for a single account and one for a single service, that share one UI kit (table controller with
 > pagination, dialog helper, toasts), one AR/EN dictionary and one
 > light/dark theme. A notice in the top bar warns when jobs are stuck in
 > escrow reconciliation (COD) and jumps to the jobs page filtered on that
@@ -128,14 +130,15 @@ Deploy the container on the same compose network (`saas-net`) so downstream serv
 
 1. **Pending Submissions (KYC/KYB/KYE)** (`/api/queue`, `/api/review`, `/api/documents/view`):
    - Review pending identity documents for business owners (KYB) and couriers (KYE).
-   - List + review side panel: pick a row to see the details, its document links and the approve/reject decision.
+   - List + review side panel: pick a row to see the details, its documents and the approve/reject decision.
    - Keyboard shortcuts: `↑`/`↓` (or `j`/`k`) move the selection, `Enter` opens the panel, `a` approves, `r` rejects, `Esc` closes, `?` shows the hint.
    - Approvals and rejections with mandatory reason (1–1000 chars) and automated customer notification.
    - Secure byte-streaming document relay without exposing storage credentials.
 2. **Accounts Directory & Suspensions** (`/api/accounts`, `/api/accounts/suspend`, `/api/accounts/reactivate`):
    - Universal account directory with search by username, email, or user ID.
    - Role and status filtering with pagination.
-   - Clicking a row opens the account drawer (verification status, standing, suspension reason) with the KYC-documents and suspend/reactivate actions.
+   - A row opens the **account page** (`#/account?id=`, `/api/accounts/{id}/profile`): everything collected from the person, with the documents already on the page. Only what the reader's permissions cover is sent, and the foot of the page names what was left out.
+   - The page links both ways: an owner shows the company's services and people, an employee shows the company, and jobs, tickets, reviews and payouts open from there.
    - Account suspension with mandatory reason (1–1000 chars), JWT session invalidation, and notification dispatch.
 3. **Jobs Lookup & Support Actions** (`/api/jobs`, `/api/jobs/{id}`, `/api/jobs/{id}/reveal-phones`, `/api/jobs/{id}/cancel`, `/api/jobs/{id}/complete-stuck-cod`):
    - Search jobs across tenants by job ID, customer, status and date range.
@@ -147,6 +150,7 @@ Deploy the container on the same compose network (`saas-net`) so downstream serv
    - Resolve disputes via reviewer override (`release_to_employee` or `refund_to_customer`) with mandatory reason.
 5. **Marketplace Services Moderation** (`/api/services`, `/api/services/{id}/hide`, `/api/services/{id}/unhide`, `/api/services/{id}/photo/remove`):
    - List business services with tenant/name/photo/visibility filters.
+   - A row opens the **service page** (`#/service?id=`, `/api/services/{id}/profile`): the photo, prices, hours, owner, the people who work on it with their roles, and its jobs.
    - Hide or unhide a listing with a mandatory reason (the owner is notified).
    - Remove an inappropriate or infringing service photo (object storage deletion) with a mandatory reason.
 6. **Subscriptions Management** (`/api/subscriptions/queue`, `/api/subscriptions`, `/api/subscriptions/activate`, `/api/subscriptions/revoke`):
@@ -183,14 +187,15 @@ Deploy the container on the same compose network (`saas-net`) so downstream serv
 
 12. **Console Team** (`/api/team`, `/api/team/{id}/role`, `/api/team/{id}/stop`, `/api/team/{id}/token` → auth-service, admins only):
    - Lists who may use the console, at which level, and when their token expires (90 days after it was issued).
-   - Add a member, change a level, stop access at once, or replace a token; every change needs a reason and is audited (`team.*`). Giving someone admin access also asks to type their id.
+   - Add a member, change a level, stop access at once, or replace a token; every change needs a reason and is audited (`team.*`). Admins are listed, but only the server makes one.
+   - Custom roles are made, changed and deleted here (`/api/roles`). The editor shows which pages the ticked permissions open; a role someone still has cannot be deleted.
    - A new token is shown once, in a dialog that is removed when it closes or the session ends. Renewing your own token keeps the page signed in with the new one.
    - Everyone sees a banner in the last 14 days of their token, and an expired or stopped token says so on the sign-in page.
 
 13. **Approval Requests** (`/api/approvals`, `/api/approvals/{id}/approve`, `/api/approvals/{id}/reject`, `/api/approvals/{id}/cancel` → auth-service):
    - Support sees the management actions as "Ask:" buttons, which send a request with a reason. Support follows and withdraws its own requests here.
    - A manager who approves does the action with their own token through its usual endpoint, and the request is then marked approved. Nobody answers their own request.
-   - A notification to everyone, a forced app version and giving admin access wait for a second admin once the team has two. The second admin sees the exact text or version and carries it out.
+   - A notification to everyone and a forced app version wait for a second admin once the team has two. The second admin sees the exact text or version and carries it out.
 
 ## CI/CD
 

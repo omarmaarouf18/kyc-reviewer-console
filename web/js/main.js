@@ -12,7 +12,10 @@ import { formatDate } from './core/format.js';
 import * as theme from './core/theme.js';
 import { logout, markActivity, checkIdle, startIdleWatch, wireActivityListeners } from './core/session.js';
 import { openDialog } from './core/ui/dialog.js';
-import { applyRoles, can, reviewerRole } from './core/roles.js';
+import { freeDocuments } from './core/documents.js';
+import { resetPeople } from './core/links.js';
+import { PAGE_NEEDS } from './core/pages.js';
+import { allowed, applyRoles, can, reviewerRole, roleName } from './core/roles.js';
 import { loadStaff, resetStaff } from './core/staff.js';
 import { wireIdTags } from './core/ui/ids.js';
 import * as codBanner from './core/cod-banner.js';
@@ -22,7 +25,9 @@ import * as kyc from './pages/kyc.js';
 import * as accounts from './pages/accounts.js';
 import * as jobs from './pages/jobs.js';
 import * as services from './pages/services.js';
-import * as kycdocs from './pages/kycdocs.js';
+import * as account from './pages/account.js';
+import * as service from './pages/service.js';
+import * as roles from './pages/roles.js';
 import * as disputes from './pages/disputes.js';
 import * as subscriptions from './pages/subscriptions.js';
 import * as tickets from './pages/tickets.js';
@@ -33,27 +38,33 @@ import * as notifications from './pages/notifications.js';
 import * as team from './pages/team.js';
 import * as approvals from './pages/approvals.js';
 
-const pages = { overview, kyc, accounts, jobs, services, kycdocs, disputes, subscriptions, tickets, payouts, audit, versions, notifications, team, approvals };
+const pages = { overview, kyc, accounts, jobs, services, account, service, roles, disputes, subscriptions, tickets, payouts, audit, versions, notifications, team, approvals };
 
-// Tab definitions mirror the old switchTab(): one visible section at a time
-// plus a data load per activation. minRole is the lowest staff level that may
-// open the page (its nav button carries the same level in data-min-role).
+// The pages: one visible section at a time plus a data load per activation.
+// load gets the parameters of the link. btn is the menu button; one account or
+// service shares its list's. Who may open which is in core/pages.js.
 const tabs = {
   overview: { section: 'overview-section', btn: 'tab-overview-btn', load: () => overview.loadOverview() },
   approvals: { section: 'approvals-section', btn: 'tab-approvals-btn', load: () => approvals.loadApprovals() },
-  queue: { section: 'queue-section', btn: 'tab-queue-btn', minRole: 'manager', load: () => kyc.loadQueue() },
+  queue: { section: 'queue-section', btn: 'tab-queue-btn', load: (params) => kyc.showQueue(params) },
   accounts: { section: 'accounts-section', btn: 'tab-accounts-btn', load: () => accounts.loadAccounts() },
-  jobs: { section: 'jobs-section', btn: 'tab-jobs-btn', load: () => jobs.loadJobs() },
-  services: { section: 'services-section', btn: 'tab-services-btn', load: () => services.loadServices() },
+  account: { section: 'account-section', btn: 'tab-accounts-btn', load: (params) => account.loadAccount(params) },
+  jobs: { section: 'jobs-section', btn: 'tab-jobs-btn', load: (params) => jobs.showJobs(params) },
+  services: { section: 'services-section', btn: 'tab-services-btn', load: (params) => services.showServices(params) },
+  service: { section: 'service-section', btn: 'tab-services-btn', load: (params) => service.loadService(params) },
   reconciliation: { section: 'reconciliation-section', btn: 'tab-reconciliation-btn', load: () => disputes.loadReconciliation() },
   subscriptions: { section: 'subscriptions-section', btn: 'tab-subscriptions-btn', load: () => subscriptions.loadSubscriptionQueue() },
-  tickets: { section: 'tickets-section', btn: 'tab-tickets-btn', load: () => tickets.loadTickets() },
-  payouts: { section: 'payouts-section', btn: 'tab-payouts-btn', minRole: 'manager', load: () => payouts.loadPayouts() },
+  tickets: { section: 'tickets-section', btn: 'tab-tickets-btn', load: (params) => tickets.showTickets(params) },
+  payouts: { section: 'payouts-section', btn: 'tab-payouts-btn', load: () => payouts.loadPayouts() },
   audit: { section: 'audit-section', btn: 'tab-audit-btn', load: () => audit.loadAudit() },
-  versions: { section: 'versions-section', btn: 'tab-versions-btn', minRole: 'admin', load: () => versions.loadVersions() },
-  notifications: { section: 'notifications-section', btn: 'tab-notifications-btn', minRole: 'manager', load: () => notifications.loadNotifications() },
-  team: { section: 'team-section', btn: 'tab-team-btn', minRole: 'admin', load: () => team.loadTeam() },
+  versions: { section: 'versions-section', btn: 'tab-versions-btn', load: () => versions.loadVersions() },
+  notifications: { section: 'notifications-section', btn: 'tab-notifications-btn', load: () => notifications.loadNotifications() },
+  team: { section: 'team-section', btn: 'tab-team-btn', load: () => team.loadTeam() },
 };
+
+// home is the first page the reviewer may open: someone with one task has no
+// overview.
+const home = () => Object.keys(PAGE_NEEDS).find((page) => allowed(PAGE_NEEDS[page])) || 'overview';
 
 // Shell strings (nav, header, login area). Page modules add their own areas
 // via addTranslations(); the fallback renders the key's last segment, so a
@@ -75,6 +86,8 @@ function addShellTranslations() {
       notifications: 'الإشعارات',
       team: 'فريق الكونسول',
       approvals: 'طلبات الموافقة',
+      account: 'الحساب',
+      service: 'الخدمة',
       short: { tickets: 'التذاكر' },
       group: { support: 'خدمة العملاء', review: 'المراجعة', money: 'المالية', system: 'النظام' },
     },
@@ -93,6 +106,8 @@ function addShellTranslations() {
       notifications: 'Notifications',
       team: 'Console team',
       approvals: 'Approval requests',
+      account: 'Account',
+      service: 'Service',
       short: { tickets: 'Tickets' },
       group: { support: 'Customer service', review: 'Review', money: 'Money', system: 'System' },
     },
@@ -177,12 +192,12 @@ function refreshReviewerIdentityBox() {
   const box = document.getElementById('reviewer-identity');
   if (!box) return;
   const who = state.currentReviewer;
-  // GET /auth/reviewer/verify answers { id, name, role }.
+  // GET /auth/reviewer/verify answers { id, name, role, role_name, permissions }.
   const name = (who && (who.name || who.id)) || '';
   const role = reviewerRole();
   box.textContent = '';
   if (name) box.appendChild(el('strong', '', name));
-  if (name && role) box.appendChild(el('span', '', i18n.t(`api.role.${role}`)));
+  if (name && role) box.appendChild(el('span', '', roleName(role, who.role_name)));
 }
 
 const EXPIRY_NOTICE_MS = 14 * 24 * 60 * 60 * 1000;
@@ -195,7 +210,7 @@ function refreshTokenExpiry() {
   const left = expires ? new Date(expires).getTime() - Date.now() : Infinity;
   box.hidden = !(left <= EXPIRY_NOTICE_MS);
   if (box.hidden) return;
-  const key = reviewerRole() === 'admin' ? 'shell.tokenExpiryAdmin' : 'shell.tokenExpiry';
+  const key = reviewerRole() && can('team.manage') ? 'shell.tokenExpiryAdmin' : 'shell.tokenExpiry';
   box.textContent = i18n.t('shell.tokenShort', { date: formatDate(expires) });
   box.title = i18n.t(key, { date: formatDate(expires) });
 }
@@ -235,19 +250,21 @@ function wireTabs() {
   const navButtons = {};
   for (const [route, tab] of Object.entries(tabs)) {
     const btn = document.getElementById(tab.btn);
-    if (btn) {
-      btn.addEventListener('click', () => router.navigate(route));
-      navButtons[route] = btn;
-    }
+    if (!btn) continue;
+    navButtons[route] = btn;
+    if (btn.id !== `tab-${route}-btn`) continue;
+    btn.setAttribute('data-needs', PAGE_NEEDS[route]);
+    btn.addEventListener('click', () => router.navigate(route));
   }
   for (const [route, tab] of Object.entries(tabs)) {
-    router.register(route, () => {
-      // A link or an old hash to a page above the reviewer's level.
-      if (tab.minRole && !can(tab.minRole)) {
-        router.navigate('overview');
+    router.register(route, (params) => {
+      // A link or an old hash to a page the reviewer may not open.
+      if (!allowed(PAGE_NEEDS[route]) && route !== home()) {
+        router.navigate(home());
         return;
       }
       closeNav();
+      leavePage(route);
       showRoute(route);
       for (const [name, t] of Object.entries(tabs)) {
         const section = document.getElementById(t.section);
@@ -255,19 +272,29 @@ function wireTabs() {
         if (name === route) section.hidden = false;
         else section.hidden = true;
       }
-      tab.load();
+      tab.load(params);
     }, navButtons[route]);
   }
   router.setDefault('overview');
 }
 
 // showRoute names the open page in the phone's top bar and marks it in the bar
-// at the bottom; a page that is not there belongs to "More".
+// at the bottom, one account under the accounts; the others belong to "More".
 let shownRoute = '';
+
+// leavePage closes what belongs to the page before: a link inside a dialog
+// leads to another page. A new token stays until its owner has kept it.
+function leavePage(next) {
+  for (const dlg of document.querySelectorAll('dialog')) {
+    if (dlg.open && dlg.id !== 'team-token-dialog') dlg.close();
+  }
+  if (shownRoute !== next) freeDocuments();
+}
+
 function showRoute(route) {
   let inBar = false;
   for (const btn of document.querySelectorAll('.bottom-item[data-route]')) {
-    const open = btn.dataset.route === route;
+    const open = tabs[btn.dataset.route].btn === tabs[route]?.btn;
     btn.classList.toggle('active', open);
     inBar ||= open;
   }
@@ -303,6 +330,7 @@ function wirePhoneShell() {
   document.getElementById('nav-backdrop').addEventListener('click', dismiss);
   sidebar.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sidebar.classList.contains('is-open')) dismiss(); });
   for (const btn of document.querySelectorAll('.bottom-item[data-route]')) {
+    btn.setAttribute('data-needs', PAGE_NEEDS[btn.dataset.route]);
     btn.addEventListener('click', () => router.navigate(btn.dataset.route));
   }
   const search = document.getElementById('search-toggle-btn');
@@ -400,6 +428,7 @@ export function wireAll() {
   }
   codBanner.wireCodBanner();
   team.setOwnTokenRenewed(initReviewerIdentity);
+  roles.setOnRolesChanged(team.loadTeam);
 
   const loginForm = document.getElementById('login-form');
   if (loginForm) loginForm.addEventListener('submit', (e) => onLoginSubmit(e));
@@ -428,7 +457,7 @@ async function onLoginSubmit(e) {
     document.getElementById('app-view').hidden = false;
     // Default page after sign-in; the hash drives it (browser) or render()
     // runs directly (tests / same hash).
-    router.navigate('overview');
+    router.navigate(home());
     tickets.refreshBadgeCounts();
     approvals.refreshApprovalsBadge();
   } catch (err) {
@@ -446,8 +475,10 @@ async function onLoginSubmit(e) {
 function setReviewer(reviewer) {
   state.currentReviewer = reviewer;
   resetStaff();
+  resetPeople();
   loadStaff();
   applyRoles();
+  labelSearch();
   notifications.resetAudience();
   refreshReviewerIdentityBox();
   refreshTokenExpiry();
@@ -492,5 +523,5 @@ export function boot() {
   bootstrapSession();
 }
 
-export { overview, kyc, accounts, jobs, services, kycdocs, disputes, subscriptions, tickets, payouts, audit, versions, notifications, team, approvals, tabs };
+export { overview, kyc, accounts, jobs, services, account, service, roles, disputes, subscriptions, tickets, payouts, audit, versions, notifications, team, approvals, tabs };
 export { openDialog };

@@ -97,14 +97,14 @@ const filterBy = (page, module, status) => () => {
 };
 
 // The work queue, most urgent first: people and money that are stuck come
-// before routine reviews. minRole hides the queues above the reviewer's level.
+// before routine reviews. needs hides the queues the reviewer may not open.
 const QUEUE = [
   { key: 'approvals', text: 'approvals', open: () => router.navigate('approvals') },
   { key: 'stuck_cod_jobs', text: 'stuckCod', open: filterBy('jobs', jobs, 'escrow_reconciliation_required') },
   { key: 'open_tickets', text: 'openTickets', open: filterBy('tickets', tickets, 'pending') },
   { key: 'gps_disputes', text: 'gpsDisputes', open: () => router.navigate('reconciliation') },
-  { key: 'payouts', text: 'payouts', minRole: 'manager', open: filterBy('payouts', payouts, 'requested') },
-  { key: 'pending_kyb_kye', text: 'pendingKyc', minRole: 'manager', open: () => router.navigate('queue') },
+  { key: 'payouts', text: 'payouts', needs: 'money.view', open: filterBy('payouts', payouts, 'requested') },
+  { key: 'pending_kyb_kye', text: 'pendingKyc', needs: 'documents.view', open: () => router.navigate('queue') },
   { key: 'pending_payment_subscriptions', text: 'pendingSubs', open: () => router.navigate('subscriptions') },
 ];
 
@@ -144,7 +144,7 @@ function panel(title, className = '') {
 
 function queuePanel(data) {
   const box = panel(t('overview.waiting'), 'work-queue');
-  const mine = QUEUE.filter((q) => !q.minRole || can(q.minRole));
+  const mine = QUEUE.filter((q) => !q.needs || can(q.needs));
   const waiting = mine.filter((q) => data[q.key] !== 0 && data[q.key] !== undefined);
   const list = el('ul', 'work-list');
   for (const q of waiting) {
@@ -231,7 +231,7 @@ export async function loadOverview() {
     const [res, asked, requested] = await Promise.all([
       api('/api/overview'),
       waitingTotal('/api/approvals?status=pending&page=1&limit=1'),
-      can('manager') ? waitingTotal('/api/payouts?status=requested&page=1&limit=1') : undefined,
+      can('money.view') ? waitingTotal('/api/payouts?status=requested&page=1&limit=1') : undefined,
     ]);
     if (!res.ok) throw new Error(`overview request failed (${res.status})`);
     data = await res.json();
