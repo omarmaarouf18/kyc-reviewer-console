@@ -15,8 +15,8 @@ No external consumer application can reach administrative endpoints directly —
 
 ## Auth & Security Invariants
 
-- **Two-Token Contract**: Reviewers authenticate with their `X-Reviewer-Token` (onboarded server-side via saas-core's `onboard-reviewer` CLI; hashed at rest in `auth_db.reviewers`). The internal service token never reaches the browser.
-- **No Self-Service Admin Accounts**: Reviewer accounts are created exclusively via manual server-side CLI operations (`cmd/onboard-reviewer`). There is no public registration or self-service signup.
+- **Two-Token Contract**: Reviewers authenticate with their `X-Reviewer-Token` (given out when the account is made; hashed at rest in `auth_db.reviewers`). The internal service token never reaches the browser.
+- **No Self-Service Admin Accounts**: Only admins are made on the server (`cmd/onboard-reviewer` in saas-core). An admin adds everyone else on the Console team page. There is no public registration or self-service signup.
 - **Staff levels** (saas-core ADR-0033): every reviewer is `support`, `manager`, `admin` or has a **custom role**. Each of the three levels can do everything the ones below it can; a custom role has only the permissions an admin ticked for it. **The services enforce this**; the console (`web/js/core/roles.js`) only hides the pages and buttons someone cannot use, and shows a `403 insufficient_role` as a plain message.
   - `support`: tickets (resolves only their own), job search and detail (phones masked until a reason is given), cancelling a job no courier has taken, and a view of accounts, disputes, subscriptions and services.
   - `manager`: also KYC review, suspensions, disputes, stuck COD, subscriptions, service moderation, payouts (accounts masked) and notifications to one user or tenant.
