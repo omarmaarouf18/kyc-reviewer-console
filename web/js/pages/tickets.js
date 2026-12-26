@@ -3,8 +3,9 @@
 
 import { api, isUnauthorized, tokenKey, WS_AUTH_PROTOCOL, readError } from '../core/api.js';
 import { el, show, hide, detailRow } from '../core/dom.js';
-import { upper, formatBytes } from '../core/format.js';
-import { addTranslations, t } from '../core/i18n.js';
+import { formatBytes, formatDateTime } from '../core/format.js';
+import { addTranslations, getLanguage, t } from '../core/i18n.js';
+import { label } from '../core/labels.js';
 import { can, isMe } from '../core/roles.js';
 import state from '../core/state.js';
 import { safeBlobUrl, openDocument } from './kyc.js';
@@ -16,6 +17,7 @@ import { updateCodBanner } from '../core/cod-banner.js';
 
 addTranslations('tickets', {
   ar: {
+    search: 'رقم التذكرة أو معرف العميل أو المهمة',
     title: 'تذاكر الدعم والشكاوى',
     refresh: 'تحديث',
     filter: 'بحث',
@@ -27,7 +29,7 @@ addTranslations('tickets', {
       customer: 'معرف العميل',
       subject: 'السياق / الموضوع',
       status: 'الحالة',
-      agent: 'المندوب المسؤول',
+      agent: 'الموظف المسؤول',
       created: 'تاريخ الإنشاء',
       action: 'إجراء',
     },
@@ -56,14 +58,26 @@ addTranslations('tickets', {
       historyFailed: 'فشل تحميل سجل المحادثة: {error}',
       resolvedPlaceholder: 'تم حل هذه التذكرة.',
       placeholder: 'اكتب رسالة للعميل…',
+      heading: 'تذكرة #{id}: {subject}',
+      docs: 'مستندات العميل',
+      close: 'قفل المحادثة',
+      send: 'إرسال',
+      attach: 'إرفاق صورة أو PDF',
+      removeFile: 'شيل المرفق',
+      image: 'صورة مرفقة',
+      openImage: 'افتح الصورة كاملة',
+      document: 'ملف',
+      attachmentFailed: 'المرفق ما اتفتحش.',
+      uploadFailed: 'المرفق ما اترفعش: {error}',
     },
     resolve: {
       title: 'حل تذكرة الدعم',
       target: 'تذكرة {id} (العميل: {customer})',
       context: 'معرف السياق',
-      agent: 'المندوب المسؤول',
+      agent: 'الموظف المسؤول',
       created: 'تاريخ الإنشاء',
       note: 'ملاحظة الحل / الإجراء المتخذ',
+      placeholder: 'المشكلة كانت إيه واتحلت إزاي',
       submit: 'تأكيد الحل',
       close: 'إلغاء',
       required: 'ملاحظة الحل مطلوبة.',
@@ -71,6 +85,7 @@ addTranslations('tickets', {
     },
   },
   en: {
+    search: 'Ticket, customer or job ID',
     title: 'Support & complaint tickets',
     refresh: 'Refresh',
     filter: 'Filter',
@@ -111,6 +126,17 @@ addTranslations('tickets', {
       historyFailed: 'Failed to load the chat history: {error}',
       resolvedPlaceholder: 'This ticket has been resolved.',
       placeholder: 'Type a message to the customer…',
+      heading: 'Ticket #{id}: {subject}',
+      docs: 'Customer documents',
+      close: 'Close chat',
+      send: 'Send',
+      attach: 'Attach an image or PDF',
+      removeFile: 'Remove the attachment',
+      image: 'Attached image',
+      openImage: 'Open the full image',
+      document: 'File',
+      attachmentFailed: 'The attachment could not be opened.',
+      uploadFailed: 'The attachment was not uploaded: {error}',
     },
     resolve: {
       title: 'Resolve support ticket',
@@ -119,6 +145,7 @@ addTranslations('tickets', {
       agent: 'Assigned agent',
       created: 'Created',
       note: 'Resolution note / action taken',
+      placeholder: 'What was wrong and how it was solved',
       submit: 'Confirm Resolve',
       close: 'Cancel',
       required: 'A resolution note is required to resolve this ticket.',
@@ -170,7 +197,7 @@ export async function loadTickets() {
     renderRow: ticketRow,
   });
 
-  table.updatePagination({ items: tickets.length, total: st.total, page: st.page, limit: st.limit, countNoun: 'tickets' });
+  table.updatePagination({ items: tickets.length, total: st.total, page: st.page, limit: st.limit });
 }
 
 function ticketRow(ticket) {
@@ -192,7 +219,7 @@ function ticketRow(ticket) {
   const contextTd = document.createElement('td');
   contextTd.appendChild(el('strong', '', ticket.subject || t('tickets.subjectFallback')));
   contextTd.appendChild(el('br'));
-  contextTd.appendChild(el('span', 'muted small', ticket.context_id || t('tickets.general')));
+  contextTd.appendChild(ticket.context_id ? el('code', 'muted small', ticket.context_id) : el('span', 'muted small', t('tickets.general')));
   tr.appendChild(contextTd);
 
   // Status
@@ -200,18 +227,18 @@ function ticketRow(ticket) {
   let badgeClass = 'badge-pending';
   if (ticket.status === 'assigned') badgeClass = 'badge-assigned';
   else if (ticket.status === 'resolved') badgeClass = 'badge-resolved';
-  statusTd.appendChild(el('span', `badge ${badgeClass}`, upper(ticket.status, 'pending')));
+  statusTd.appendChild(el('span', `badge ${badgeClass}`, label('ticket', ticket.status || 'pending')));
   tr.appendChild(statusTd);
 
   // Assigned Agent
   const agentTd = document.createElement('td');
-  agentTd.appendChild(ticket.assigned_agent_id ? el('code', '', ticket.assigned_agent_id) : el('span', 'muted', t('tickets.unassigned')));
+  agentTd.appendChild(ticket.assigned_agent_id ? el('code', 'nowrap', ticket.assigned_agent_id) : el('span', 'muted', t('tickets.unassigned')));
   tr.appendChild(agentTd);
 
   // Created At
   const createdTd = document.createElement('td');
   createdTd.className = 'small';
-  createdTd.textContent = ticket.created_at ? new Date(ticket.created_at).toLocaleString() : '—';
+  createdTd.textContent = formatDateTime(ticket.created_at);
   tr.appendChild(createdTd);
 
   // Action
@@ -299,9 +326,9 @@ export function openResolveTicketDialog(ticket) {
   }
   const detailsEl = document.getElementById('resolve-ticket-details');
   detailsEl.textContent = '';
-  detailsEl.appendChild(detailRow(t('tickets.resolve.context'), ticket.context_id || 'none', 'code'));
-  detailsEl.appendChild(detailRow(t('tickets.resolve.agent'), ticket.assigned_agent_id || 'none', 'code'));
-  detailsEl.appendChild(detailRow(t('tickets.resolve.created'), new Date(ticket.created_at).toLocaleString(), 'span'));
+  detailsEl.appendChild(detailRow(t('tickets.resolve.context'), ticket.context_id || '—', 'code'));
+  detailsEl.appendChild(detailRow(t('tickets.resolve.agent'), ticket.assigned_agent_id || '—', 'code'));
+  detailsEl.appendChild(detailRow(t('tickets.resolve.created'), formatDateTime(ticket.created_at), 'span'));
   document.getElementById('resolve-ticket-note').value = '';
   hide(document.getElementById('resolve-ticket-error'));
   openDialog('resolve-ticket-dialog');
@@ -336,7 +363,7 @@ export async function submitResolveTicket() {
     });
 
     if (!res.ok) {
-      const msg = await readError(res, 'Ticket resolution failed');
+      const msg = await readError(res, t('label.failed'));
       const err = document.getElementById('resolve-ticket-error');
       if (err) {
         err.textContent = msg;
@@ -357,7 +384,7 @@ export async function submitResolveTicket() {
       const input = document.getElementById('ticket-chat-input');
       if (input) {
         input.disabled = true;
-        input.placeholder = 'This ticket has been resolved.';
+        input.placeholder = t('tickets.chat.resolvedPlaceholder');
       }
       const sendBtn = document.getElementById('ticket-chat-send-btn');
       if (sendBtn) sendBtn.disabled = true;
@@ -367,7 +394,7 @@ export async function submitResolveTicket() {
   } catch (e) {
     if (isUnauthorized(e)) return;
     const err = document.getElementById('resolve-ticket-error');
-    const msg = t('tickets.resolve.failed', { error: e.message || 'Network error' });
+    const msg = t('tickets.resolve.failed', { error: e.message || t('label.network') });
     if (err) {
       err.textContent = msg;
       show(err);
@@ -395,14 +422,16 @@ export async function openTicketChat(ticket) {
   state.activeChatTicket = ticket;
   const card = document.getElementById('ticket-chat-card');
   show(card);
+  // The card is below the table, often off the screen.
+  card.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
 
   const title = document.getElementById('chat-ticket-title');
-  if (title) title.textContent = `Ticket #${ticket.ticket_id.slice(-8)} — ${ticket.subject || t('tickets.chat.support')}`;
+  if (title) title.textContent = t('tickets.chat.heading', { id: ticket.ticket_id.slice(-8), subject: ticket.subject || t('tickets.chat.support') });
   const meta = document.getElementById('chat-ticket-meta');
   if (meta) {
     meta.textContent = t('tickets.chat.customer', {
       id: ticket.customer_id,
-      status: (ticket.status || '').toUpperCase(),
+      status: label('ticket', ticket.status),
     });
   }
 
@@ -539,8 +568,8 @@ export function appendChatMessage(msg) {
     if (attachType.startsWith('image/')) {
       const img = document.createElement('img');
       img.className = 'attachment-img';
-      img.alt = msg.attachment_name || 'Attachment image';
-      img.title = 'Click to open full image';
+      img.alt = msg.attachment_name || t('tickets.chat.image');
+      img.title = t('tickets.chat.openImage');
       img.addEventListener('click', () => openAttachment(msg.attachment_url));
       (async () => {
         try {
@@ -557,7 +586,7 @@ export function appendChatMessage(msg) {
       docBtn.type = 'button';
       docBtn.className = 'attachment-doc';
       const sizeStr = msg.attachment_size ? ` (${formatBytes(msg.attachment_size)})` : '';
-      docBtn.textContent = `📄 ${msg.attachment_name || 'Document'}${sizeStr}`;
+      docBtn.textContent = `📄 ${msg.attachment_name || t('tickets.chat.document')}${sizeStr}`;
       docBtn.addEventListener('click', () => openAttachment(msg.attachment_url));
       attachContainer.appendChild(docBtn);
     }
@@ -567,7 +596,7 @@ export function appendChatMessage(msg) {
   if (msg.timestamp) {
     const timeEl = document.createElement('div');
     timeEl.className = 'time';
-    timeEl.textContent = new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    timeEl.textContent = new Date(msg.timestamp).toLocaleTimeString(getLanguage() === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
     bubble.appendChild(timeEl);
   }
 
@@ -622,12 +651,12 @@ export async function openAttachment(signedUrl) {
   try {
     const token = new URL(signedUrl, location.href).searchParams.get('token');
     if (!token) {
-      toast('Attachment token is missing', 'error');
+      toast(t('tickets.chat.attachmentFailed'), 'error');
       return;
     }
     const res = await api(`/api/chat/attachments/view?token=${encodeURIComponent(token)}`);
     if (!res.ok) {
-      toast(`Attachment could not be loaded (HTTP ${res.status})`, 'error');
+      toast(t('tickets.chat.attachmentFailed'), 'error');
       return;
     }
     const url = safeBlobUrl(await res.blob());
@@ -636,7 +665,7 @@ export async function openAttachment(signedUrl) {
   } catch (err) {
     if (isUnauthorized(err)) return;
     console.error('Failed to open attachment:', err);
-    toast('Failed to open attachment: ' + (err.message || 'network error'), 'error');
+    toast(t('tickets.chat.attachmentFailed'), 'error');
   }
 }
 
@@ -743,7 +772,7 @@ async function onChatSubmit(e) {
       hide(filePreview);
       input.value = '';
     } catch (err) {
-      if (err.message !== 'unauthorized') toast('Failed to upload attachment: ' + err.message, 'error');
+      if (err.message !== 'unauthorized') toast(t('tickets.chat.uploadFailed', { error: err.message }), 'error');
     } finally {
       sendBtn.disabled = false;
       sendBtn.textContent = 'Send';

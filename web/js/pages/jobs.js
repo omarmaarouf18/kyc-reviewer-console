@@ -7,8 +7,9 @@
 
 import { api, isUnauthorized, readError } from '../core/api.js';
 import { show, hide, el, badge } from '../core/dom.js';
-import { num } from '../core/format.js';
+import { num, formatDateTime } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
+import { label } from '../core/labels.js';
 import { can } from '../core/roles.js';
 import state from '../core/state.js';
 import { openDialog, closeDialog, confirmWithReason } from '../core/ui/dialog.js';
@@ -16,6 +17,7 @@ import { tableController, changePage } from '../core/ui/table.js';
 
 addTranslations('jobs', {
   ar: {
+    customerId: 'معرف العميل',
     title: 'المهام',
     refresh: 'تحديث',
     filter: 'بحث',
@@ -31,6 +33,15 @@ addTranslations('jobs', {
       created: 'أُنشئت',
       action: 'إجراء',
     },
+    flag: {
+      distance_review: 'المسافة محتاجة مراجعة',
+      escrow_failure_reason: 'مشكلة في المبلغ المحجوز',
+      reconciliation_note: 'ملاحظة المراجعة',
+      cancellation_reason: 'سبب الإلغاء',
+      cancellation_request_reason: 'سبب طلب الإلغاء',
+    },
+    reasonPlaceholder: 'اشرح السبب',
+    codPlaceholder: 'إزاي اتأكدت إن الكاش اتحصل؟',
     status: {
       pending: 'بانتظار المندوب',
       pending_dispatch: 'بندور على مندوب',
@@ -105,6 +116,7 @@ addTranslations('jobs', {
     },
   },
   en: {
+    customerId: 'Customer ID',
     title: 'Jobs',
     refresh: 'Refresh',
     filter: 'Filter',
@@ -120,6 +132,15 @@ addTranslations('jobs', {
       created: 'Created',
       action: 'Action',
     },
+    flag: {
+      distance_review: 'The distance needs a review',
+      escrow_failure_reason: 'Problem with the held amount',
+      reconciliation_note: 'Review note',
+      cancellation_reason: 'Cancellation reason',
+      cancellation_request_reason: 'Reason of the cancellation request',
+    },
+    reasonPlaceholder: 'Why is this job cancelled?',
+    codPlaceholder: 'How was the cash collection verified?',
     status: {
       pending: 'Waiting for courier',
       pending_dispatch: 'Finding a courier',
@@ -225,8 +246,23 @@ function canCompleteCod(job) {
 }
 
 function dateText(value) {
-  return value ? new Date(value).toLocaleString() : '—';
+  return value ? formatDateTime(value) : '—';
 }
+
+// flagsText writes the review notes of a job as sentences. The service sends
+// a map of the flags that are set; one without a text here is named as is.
+function flagsText(flags) {
+  if (!flags || typeof flags !== 'object') return '—';
+  const parts = [];
+  for (const [key, value] of Object.entries(flags)) {
+    if (!value || key === 'cancellation_requested_at' || key === 'cancellation_request_status') continue;
+    const name = FLAG_NAMES.includes(key) ? t(`jobs.flag.${key}`) : key;
+    parts.push(typeof value === 'string' ? `${name}: ${value}` : name);
+  }
+  return parts.join(' · ') || '—';
+}
+
+const FLAG_NAMES = ['distance_review', 'escrow_failure_reason', 'reconciliation_note', 'cancellation_reason', 'cancellation_request_reason'];
 
 // packageText reads PackageDetails ({ size, notes }).
 function packageText(job) {
@@ -312,7 +348,7 @@ export async function loadJobs() {
     renderRow: jobRow,
   });
 
-  table.updatePagination({ items: jobs.length, total: st.total, page: st.page, limit: st.limit, countNoun: 'jobs' });
+  table.updatePagination({ items: jobs.length, total: st.total, page: st.page, limit: st.limit });
 }
 
 function jobRow(job) {
@@ -326,7 +362,7 @@ function jobRow(job) {
   statusTd.appendChild(statusBadge(job.status));
   if (job.sub_status) {
     statusTd.appendChild(document.createTextNode(' '));
-    statusTd.appendChild(el('span', 'muted small', job.sub_status));
+    statusTd.appendChild(el('span', 'muted small', label('subStatus', job.sub_status)));
   }
   tr.appendChild(statusTd);
 
@@ -341,7 +377,7 @@ function jobRow(job) {
   recipientTd.appendChild(el('span', '', recipient.name || '—'));
   if (recipient.phone) {
     recipientTd.appendChild(document.createElement('br'));
-    recipientTd.appendChild(el('code', 'id-tag', recipient.phone));
+    recipientTd.appendChild(el('code', 'id-tag nowrap', recipient.phone));
   }
   tr.appendChild(recipientTd);
 
@@ -356,7 +392,7 @@ function jobRow(job) {
 
   const createdTd = document.createElement('td');
   createdTd.className = 'muted small';
-  createdTd.textContent = job.created_at ? new Date(job.created_at).toLocaleString() : '—';
+  createdTd.textContent = formatDateTime(job.created_at);
   tr.appendChild(createdTd);
 
   const actionTd = document.createElement('td');
@@ -458,10 +494,10 @@ function renderJobBody(job) {
   body.appendChild(detail('jobs.detail.package', packageText(job)));
   const price = jobPrice(job);
   body.appendChild(detail('jobs.detail.price', price === undefined || price === null ? '—' : `${num(price).toFixed(2)} EGP`));
-  body.appendChild(detail('jobs.detail.payment', job.payment_method || '—'));
+  body.appendChild(detail('jobs.detail.payment', label('payment', job.payment_method)));
   body.appendChild(detail('jobs.detail.escrow', job.locked_escrow_amount === undefined ? '—' : `${num(job.locked_escrow_amount).toFixed(2)} EGP`));
   const flags = job.reconciliation || job.reconciliation_flags;
-  body.appendChild(detail('jobs.detail.reconciliation', flags ? JSON.stringify(flags) : '—'));
+  body.appendChild(detail('jobs.detail.reconciliation', flagsText(flags)));
   body.appendChild(detail('jobs.detail.created', dateText(job.created_at)));
   body.appendChild(detail('jobs.detail.updated', dateText(job.updated_at)));
 }
@@ -543,7 +579,7 @@ export async function submitJobCancel() {
       body: JSON.stringify({ reason }),
     });
     if (!res.ok) {
-      const msg = await readError(res, 'Cancellation failed');
+      const msg = await readError(res, t('label.failed'));
       const err = document.getElementById('job-cancel-error');
       if (err) {
         err.textContent = msg;
@@ -560,7 +596,7 @@ export async function submitJobCancel() {
     if (isUnauthorized(e)) return;
     const err = document.getElementById('job-cancel-error');
     if (err) {
-      err.textContent = t('jobs.cancel.failed', { error: e.message || 'Network error' });
+      err.textContent = t('jobs.cancel.failed', { error: e.message || t('label.network') });
       show(err);
     }
   }
@@ -597,7 +633,7 @@ export async function submitJobCod() {
       body: JSON.stringify({ reason }),
     });
     if (!res.ok) {
-      const msg = await readError(res, 'Completion failed');
+      const msg = await readError(res, t('label.failed'));
       const err = document.getElementById('job-cod-error');
       if (err) {
         err.textContent = msg;
@@ -614,7 +650,7 @@ export async function submitJobCod() {
     if (isUnauthorized(e)) return;
     const err = document.getElementById('job-cod-error');
     if (err) {
-      err.textContent = t('jobs.cod.failed', { error: e.message || 'Network error' });
+      err.textContent = t('jobs.cod.failed', { error: e.message || t('label.network') });
       show(err);
     }
   }

@@ -119,6 +119,7 @@ var staticFiles = map[string]string{
 	"/js/core/format.js":         "js/core/format.js",
 	"/js/core/i18n.js":           "js/core/i18n.js",
 	"/js/core/cod-banner.js":     "js/core/cod-banner.js",
+	"/js/core/labels.js":         "js/core/labels.js",
 	"/js/core/roles.js":          "js/core/roles.js",
 	"/js/core/router.js":         "js/core/router.js",
 	"/js/core/session.js":        "js/core/session.js",

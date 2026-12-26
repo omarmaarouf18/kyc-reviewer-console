@@ -3,19 +3,61 @@
 // carries the reason in the JSON body per the ADMIN API contract; the console
 // proxy keeps using the transitional GET with query parameters.
 
-import { api, isUnauthorized } from '../core/api.js';
+import { api, isUnauthorized, readError } from '../core/api.js';
 import { badge, el, show, hide, verificationBadgeClass } from '../core/dom.js';
-import { upper } from '../core/format.js';
+import { addTranslations, t } from '../core/i18n.js';
+import { verificationLabel } from '../core/labels.js';
 import state from '../core/state.js';
 import { openDialog, closeDialog } from '../core/ui/dialog.js';
 import { openDocument } from './kyc.js';
+
+addTranslations('kycdocs', {
+  ar: {
+    title: 'مستندات التوثيق',
+    target: '{name} (معرف {id})',
+    info: 'فتح مستندات الهوية محتاج سبب، والسبب بيتسجل باسمك.',
+    reason: 'السبب',
+    placeholder: 'مثلاً: التأكد من الهوية في شكوى',
+    required: 'السبب مطلوب عشان تفتح المستندات.',
+    tooLong: 'السبب أطول من 1000 حرف.',
+    fetch: 'فتح المستندات',
+    refresh: 'تجديد الروابط',
+    empty: 'مفيش مستندات للحساب ده.',
+    failed: 'المستندات ما اتحملتش',
+    kyc: 'توثيق صاحب النشاط',
+    kye: 'توثيق المندوب',
+    idFront: 'وش البطاقة',
+    idBack: 'ضهر البطاقة',
+    selfie: 'الصورة الشخصية',
+    business: 'إثبات النشاط',
+  },
+  en: {
+    title: 'Identity documents',
+    target: '{name} (ID {id})',
+    info: 'Opening identity documents needs a reason, which is recorded under your name.',
+    reason: 'Reason',
+    placeholder: 'For example: checking the identity for a complaint',
+    required: 'A reason is required to open the documents.',
+    tooLong: 'The reason is longer than 1000 characters.',
+    fetch: 'Open documents',
+    refresh: 'Renew links',
+    empty: 'This account has no documents.',
+    failed: 'The documents could not be loaded',
+    kyc: 'Business verification',
+    kye: 'Courier verification',
+    idFront: 'ID front',
+    idBack: 'ID back',
+    selfie: 'Selfie',
+    business: 'Business proof',
+  },
+});
 
 export function openUserDocsDialog(user) {
   state.currentUserDocsTarget = user;
   state.lastUserDocsReason = '';
   const dlg = document.getElementById('user-docs-dialog');
   const targetP = document.getElementById('user-docs-target');
-  targetP.textContent = `User: ${user.username || user.email || user.id} (ID: ${user.id})`;
+  targetP.textContent = t('kycdocs.target', { name: user.username || user.email || user.id, id: user.id });
 
   document.getElementById('user-docs-reason').value = '';
   hide(document.getElementById('user-docs-reason-error'));
@@ -35,12 +77,12 @@ export async function retrieveUserDocs(user, reason) {
 
   const cleanReason = (reason || '').trim();
   if (!cleanReason) {
-    reasonError.textContent = 'Reason is mandatory for retrieving KYC documents.';
+    reasonError.textContent = t('kycdocs.required');
     show(reasonError);
     return;
   }
   if (cleanReason.length > 1000) {
-    reasonError.textContent = 'Reason cannot exceed 1000 characters.';
+    reasonError.textContent = t('kycdocs.tooLong');
     show(reasonError);
     return;
   }
@@ -53,11 +95,10 @@ export async function retrieveUserDocs(user, reason) {
   try {
     const res = await api(`/api/documents/user?user_id=${encodeURIComponent(user.id)}&reason=${encodeURIComponent(cleanReason)}`);
     if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
-      const msg = errData.error || `HTTP ${res.status}`;
-      reasonError.textContent = `Failed to retrieve documents: ${msg}`;
+      const msg = await readError(res, t('kycdocs.failed'));
+      reasonError.textContent = msg;
       show(reasonError);
-      resultsError.textContent = `Failed to retrieve documents: ${msg}`;
+      resultsError.textContent = msg;
       show(resultsError);
       return;
     }
@@ -70,21 +111,21 @@ export async function retrieveUserDocs(user, reason) {
 
     const statusBar = document.getElementById('user-docs-status-bar');
     statusBar.textContent = '';
-    for (const [i, [label, status]] of [['KYC Status', data.kyc_status], ['KYE Status', data.kye_status]].entries()) {
+    for (const [i, [label, status]] of [[t('kycdocs.kyc'), data.kyc_status], [t('kycdocs.kye'), data.kye_status]].entries()) {
       if (i > 0) statusBar.appendChild(document.createTextNode(' | '));
       statusBar.appendChild(el('strong', '', `${label}:`));
       statusBar.appendChild(document.createTextNode(' '));
-      statusBar.appendChild(badge(verificationBadgeClass(status), upper(status, 'none')));
+      statusBar.appendChild(badge(verificationBadgeClass(status), verificationLabel(status)));
     }
 
     const linksContainer = document.getElementById('user-docs-links');
     linksContainer.textContent = '';
 
     const slots = [
-      ['ID Front', data.id_front_url],
-      ['ID Back', data.id_back_url],
-      ['Selfie', data.selfie_url],
-      ['Business Proof', data.business_proof_url],
+      [t('kycdocs.idFront'), data.id_front_url],
+      [t('kycdocs.idBack'), data.id_back_url],
+      [t('kycdocs.selfie'), data.selfie_url],
+      [t('kycdocs.business'), data.business_proof_url],
     ].filter(([, url]) => url);
 
     const emptyP = document.getElementById('user-docs-empty');
@@ -92,11 +133,11 @@ export async function retrieveUserDocs(user, reason) {
       show(emptyP);
     } else {
       hide(emptyP);
-      for (const [label, url] of slots) {
+      for (const [name, url] of slots) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'btn-sm';
-        btn.textContent = `View ${label}`;
+        btn.textContent = name;
         btn.style.margin = '0.35rem';
         btn.addEventListener('click', () => openDocument(url));
         linksContainer.appendChild(btn);
@@ -109,7 +150,7 @@ export async function retrieveUserDocs(user, reason) {
     }
   } catch (err) {
     if (isUnauthorized(err)) return;
-    reasonError.textContent = `Network error: ${err.message}`;
+    reasonError.textContent = `${t('kycdocs.failed')}: ${err.message}`;
     show(reasonError);
   } finally {
     fetchBtn.disabled = false;

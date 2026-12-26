@@ -15,6 +15,12 @@ import { tableController, changePage } from '../core/ui/table.js';
 
 addTranslations('services', {
   ar: {
+    tenantId: 'معرف المالك',
+    name: 'اسم الخدمة',
+    anyPhoto: 'بصورة ومن غير',
+    withPhoto: 'ليها صورة',
+    withoutPhoto: 'من غير صورة',
+    anyVisibility: 'ظاهرة ومخفية',
     title: 'خدمات السوق',
     refresh: 'تحديث',
     filter: 'بحث',
@@ -50,6 +56,12 @@ addTranslations('services', {
     },
   },
   en: {
+    tenantId: 'Tenant ID',
+    name: 'Service name',
+    anyPhoto: 'Any photo',
+    withPhoto: 'With photo',
+    withoutPhoto: 'Without photo',
+    anyVisibility: 'Any visibility',
     title: 'Marketplace Services',
     refresh: 'Refresh',
     filter: 'Filter',
@@ -140,7 +152,7 @@ export async function loadServices() {
     renderRow: serviceRow,
   });
 
-  table.updatePagination({ items: services.length, total: st.total, page: st.page, limit: st.limit, countNoun: 'services' });
+  table.updatePagination({ items: services.length, total: st.total, page: st.page, limit: st.limit });
 }
 
 function serviceRow(service) {
@@ -252,7 +264,7 @@ export async function submitServiceAction() {
       body: JSON.stringify({ reason }),
     });
     if (!res.ok) {
-      const msg = await readError(res, 'Action failed');
+      const msg = await readError(res, t('label.failed'));
       const err = document.getElementById('service-action-error');
       if (err) {
         err.textContent = msg;
@@ -269,7 +281,7 @@ export async function submitServiceAction() {
     if (isUnauthorized(e)) return;
     const err = document.getElementById('service-action-error');
     if (err) {
-      err.textContent = t('services.action.failed', { error: e.message || 'Network error' });
+      err.textContent = t('services.action.failed', { error: e.message || t('label.network') });
       show(err);
     }
   }

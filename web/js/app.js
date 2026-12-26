@@ -24,6 +24,7 @@ export * from './core/i18n.js';
 export * from './core/router.js';
 export * from './core/theme.js';
 export * from './core/roles.js';
+export * from './core/labels.js';
 export {
   logout, markActivity, checkIdle,
   startIdleWatch, stopIdleWatch,

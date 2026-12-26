@@ -91,3 +91,9 @@ function flattenInto(target, prefix, group) {
     else target[key] = v;
   }
 }
+
+// hasText reports whether a key has its own text in both languages, for the
+// test that keeps the page free of fallback texts.
+export function hasText(key) {
+  return key in dict.ar && key in dict.en;
+}

@@ -30,9 +30,10 @@ addTranslations('kyc', {
     },
     empty: 'لا توجد طلبات قيد المراجعة.',
     pending: 'بانتظار الموافقة',
-    owner: 'مالك (KYB)',
-    employee: 'موظف (KYE)',
+    owner: 'صاحب نشاط (KYB)',
+    employee: 'مندوب (KYE)',
     noUsername: 'بدون اسم مستخدم',
+    openFailed: 'المستند ما اتفتحش: {error}',
     open: 'فتح',
     panel: {
       title: 'تفاصيل المراجعة',
@@ -79,6 +80,7 @@ addTranslations('kyc', {
     owner: 'Owner (KYB)',
     employee: 'Employee (KYE)',
     noUsername: '(no username)',
+    openFailed: 'The document could not be opened: {error}',
     open: 'Open',
     panel: {
       title: 'Review details',
@@ -216,9 +218,9 @@ function queueRow(s, index) {
 // documentSlots lists the signed document links of a submission (if any).
 function documentSlots(s) {
   return [
-    ['ID Front', s.id_front_url],
-    ['ID Back', s.id_back_url],
-    ['Selfie', s.selfie_url],
+    [t('kycdocs.idFront'), s.id_front_url],
+    [t('kycdocs.idBack'), s.id_back_url],
+    [t('kycdocs.selfie'), s.selfie_url],
     ['Business Proof', s.business_proof_url],
   ].filter(([, url]) => url);
 }
@@ -360,7 +362,7 @@ export async function submitReview() {
     loadQueue();
   } catch (e) {
     if (isUnauthorized(e)) return;
-    showPanelError(t('kyc.panel.reviewFailed', { error: e.message || 'Network error' }));
+    showPanelError(t('kyc.panel.reviewFailed', { error: e.message || t('label.network') }));
   }
 }
 
@@ -385,7 +387,7 @@ export async function openDocument(signedUrl) {
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   } catch (e) {
     if (isUnauthorized(e)) return;
-    toast(`Failed to open document: ${e.message || 'Network error'}`, 'error');
+    toast(t('kyc.openFailed', { error: e.message || t('label.network') }), 'error');
   }
 }
 

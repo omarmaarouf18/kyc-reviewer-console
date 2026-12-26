@@ -559,7 +559,7 @@ h2 { font-size: 1.15rem; margin: 0; }
   color: var(--text);
 }
 
-.toolbar select {
+.toolbar select, .toolbar input[type="date"] {
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--border-input);
   border-radius: 12px;
@@ -608,6 +608,13 @@ button.danger {
 }
 button.danger:hover { background: #991b1b; }
 html[data-theme="dark"] button.danger:hover { background: #d95b5b; }
+
+/* In a table the button only opens the confirmation, so it is quieter than
+   the button that confirms. */
+td button.danger, .drawer-actions button.danger { background: var(--danger-bg); color: var(--danger); }
+td button.danger:hover, .drawer-actions button.danger:hover { background: var(--danger); color: #ffffff; }
+td button + button { margin-inline-start: 0.35rem; }
+td .row-actions button + button { margin-inline-start: 0; }
 
 button.ghost {
   background: none;
@@ -1080,9 +1087,12 @@ dialog .field-group p { margin: -0.4rem 0 0.75rem; }
 
 /* Ids, phones and account numbers keep their own direction inside Arabic
    text: without this "+20…" reads with the plus at the end. */
+/* Ids and phones keep their order inside Arabic and break anywhere: a break
+   at a hyphen moves it to the wrong side. */
 code {
   direction: ltr;
   unicode-bidi: isolate;
+  word-break: break-all;
 }
 
 dialog input[type="text"],
@@ -1097,3 +1107,5 @@ dialog select {
   color: var(--text);
   font: inherit;
 }
+
+.nowrap { white-space: nowrap; }

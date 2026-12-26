@@ -121,6 +121,6 @@ test('a non-object overview payload renders an empty state without crashing', as
   });
   await env.ctx.loadOverview();
 
-  assert.match(env.doc.getElementById('overview-grid').textContent, /No overview data/);
+  assert.match(env.doc.getElementById('overview-grid').textContent, /No figures yet|مفيش أرقام/);
   assert.deepEqual(hostileNodes(env.doc), []);
 });

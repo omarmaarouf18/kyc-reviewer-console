@@ -74,9 +74,9 @@ test('the audit table renders every record field', async () => {
   await env.ctx.loadAudit();
 
   const text = env.doc.getElementById('audit-table').textContent;
-  assert.match(text, /user-service/);
+  assert.match(text, /Jobs and subscriptions/);
   assert.match(text, /rev-sarah-1/);
-  assert.match(text, /job\.cancel/);
+  assert.match(text, /Cancelled a job/);
   assert.match(text, /job-8812/);
   assert.match(text, /Courier vehicle broke down/);
   assert.match(text, /owner=tenant-55/);
@@ -88,8 +88,8 @@ test('an unavailable audit source is shown as such', async () => {
   await env.ctx.loadAudit();
 
   const strip = env.doc.getElementById('audit-sources').textContent;
-  assert.match(strip, /notification-service: unavailable/);
-  assert.match(strip, /user-service: ok/);
+  assert.match(strip, /Notifications: unavailable/);
+  assert.match(strip, /Jobs and subscriptions: ok/);
 });
 
 test('audit filters are sent to the API as query parameters', async () => {

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>KYC/KYB/KYE Reviewer Console</title>
+  <title>Admin Console</title>
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
@@ -12,9 +12,9 @@
        (ADR-0021). -->
   <section id="login-view">
     <form id="login-form">
-      <h1 data-i18n="login.title">وحدة مراجعة الهوية</h1>
-      <p class="muted" data-i18n="login.subtitle">مراجعة KYC / KYB / KYE — للاستخدام الداخلي فقط</p>
-      <label for="token" data-i18n="login.token">رمز المراجع</label>
+      <h1 data-i18n="login.title">كونسول الإدارة</h1>
+      <p class="muted" data-i18n="login.subtitle">للاستخدام الداخلي فقط</p>
+      <label for="token" data-i18n="login.token">رمز الدخول</label>
       <input type="password" id="token" autocomplete="off" required />
       <button type="submit" data-i18n="login.signIn">تسجيل الدخول</button>
       <p id="login-error" class="error" hidden></p>
@@ -24,8 +24,8 @@
   <section id="app-view" hidden>
     <header id="console-topbar">
       <div class="brand">
-        <h1 data-i18n="shell.title">وحدة مراجعة الهوية</h1>
-        <span class="muted" data-i18n="shell.tagline">الحوكمة والهوية والحسابات</span>
+        <h1 data-i18n="shell.title">كونسول الإدارة</h1>
+        <span class="muted" data-i18n="shell.tagline">خدمة العملاء والإدارة</span>
       </div>
       <div class="topbar-actions">
         <button id="lang-toggle-btn" type="button" class="ghost" title="English">EN</button>
@@ -95,7 +95,7 @@
     <section id="overview-section">
       <header>
         <h2 data-i18n="overview.title">نظرة عامة</h2>
-        <button id="refresh-overview-btn" type="button" data-i18n="overview.refresh">تحديث</button>
+        <button id="refresh-overview-btn" type="button" class="secondary" data-i18n="overview.refresh">تحديث</button>
       </header>
 
       <p id="overview-loading" class="muted">جارٍ التحميل…</p>
@@ -107,7 +107,7 @@
     <section id="queue-section">
       <header>
         <h2 data-i18n="kyc.title">قيد المراجعة</h2>
-        <button id="refresh-queue-btn" type="button" data-i18n="kyc.refresh">تحديث القائمة</button>
+        <button id="refresh-queue-btn" type="button" class="secondary" data-i18n="kyc.refresh">تحديث القائمة</button>
       </header>
 
       <p id="queue-error" class="error banner" hidden></p>
@@ -156,25 +156,25 @@
     <!-- TAB 2: Accounts Directory -->
     <section id="accounts-section" hidden>
       <header>
-        <h2>Accounts Directory</h2>
-        <button id="refresh-accounts-btn" type="button">Refresh</button>
+        <h2 data-i18n="accounts.title"></h2>
+        <button id="refresh-accounts-btn" type="button" class="secondary" data-i18n="accounts.refresh"></button>
       </header>
 
       <form id="accounts-filter-form" class="toolbar">
-        <input type="text" id="accounts-search-input" placeholder="Search username, email, or user ID..." autocomplete="off" />
+        <input type="text" id="accounts-search-input" data-i18n-placeholder="accounts.search" autocomplete="off" />
         <select id="accounts-role-filter">
-          <option value="">All Roles</option>
-          <option value="owner">Owner</option>
-          <option value="employee">Employee</option>
-          <option value="user">User</option>
+          <option value="" data-i18n="accounts.allRoles"></option>
+          <option value="owner" data-i18n="label.role.owner"></option>
+          <option value="employee" data-i18n="label.role.employee"></option>
+          <option value="user" data-i18n="label.role.user"></option>
         </select>
         <select id="accounts-status-filter">
-          <option value="">All Statuses</option>
-          <option value="active">Active</option>
-          <option value="suspended">Suspended</option>
+          <option value="" data-i18n="label.allStatuses">كل الحالات</option>
+          <option value="active" data-i18n="label.account.active"></option>
+          <option value="suspended" data-i18n="label.account.suspended"></option>
         </select>
-        <button type="submit">Filter</button>
-        <button type="button" id="accounts-reset-btn" class="secondary">Reset</button>
+        <button type="submit" data-i18n="accounts.filter"></button>
+        <button type="button" id="accounts-reset-btn" class="secondary" data-i18n="accounts.reset"></button>
       </form>
 
       <p id="accounts-error" class="error banner" hidden></p>
@@ -196,9 +196,9 @@
       <div class="pagination-bar">
         <span id="accounts-count" class="muted"></span>
         <div class="pagination-controls">
-          <button id="accounts-prev-btn" type="button" class="secondary" disabled>&larr; Prev</button>
-          <span id="accounts-page-info">Page 1</span>
-          <button id="accounts-next-btn" type="button" class="secondary" disabled>Next &rarr;</button>
+          <button id="accounts-prev-btn" type="button" class="secondary" disabled data-i18n="label.prev">السابق</button>
+          <span id="accounts-page-info"></span>
+          <button id="accounts-next-btn" type="button" class="secondary" disabled data-i18n="label.next">التالي</button>
         </div>
       </div>
 
@@ -219,25 +219,25 @@
     <section id="jobs-section" hidden>
       <header>
         <h2 data-i18n="jobs.title">المهام</h2>
-        <button id="refresh-jobs-btn" type="button" data-i18n="jobs.refresh">تحديث</button>
+        <button id="refresh-jobs-btn" type="button" class="secondary" data-i18n="jobs.refresh">تحديث</button>
       </header>
 
       <form id="jobs-filter-form" class="toolbar">
-        <input type="text" id="jobs-id-input" placeholder="Job ID" autocomplete="off" />
-        <input type="text" id="jobs-customer-input" placeholder="Customer ID" autocomplete="off" />
+        <input type="text" id="jobs-id-input" data-i18n-placeholder="jobs.col.id" autocomplete="off" />
+        <input type="text" id="jobs-customer-input" data-i18n-placeholder="jobs.customerId" autocomplete="off" />
         <select id="jobs-status-filter">
-          <option value="">All Statuses</option>
-          <option value="pending">Pending</option>
-          <option value="pending_dispatch">Pending dispatch</option>
-          <option value="unavailable">Unavailable</option>
-          <option value="awaiting_price_response">Awaiting price response</option>
-          <option value="active">Active</option>
-          <option value="completed">Completed</option>
-          <option value="cancelled">Cancelled</option>
-          <option value="escrow_reconciliation_required">Escrow reconciliation required</option>
+          <option value="" data-i18n="label.allStatuses">كل الحالات</option>
+          <option value="pending" data-i18n="jobs.status.pending"></option>
+          <option value="pending_dispatch" data-i18n="jobs.status.pending_dispatch"></option>
+          <option value="unavailable" data-i18n="jobs.status.unavailable"></option>
+          <option value="awaiting_price_response" data-i18n="jobs.status.awaiting_price_response"></option>
+          <option value="active" data-i18n="jobs.status.active"></option>
+          <option value="completed" data-i18n="jobs.status.completed"></option>
+          <option value="cancelled" data-i18n="jobs.status.cancelled"></option>
+          <option value="escrow_reconciliation_required" data-i18n="jobs.status.escrow_reconciliation_required"></option>
         </select>
-        <input type="date" id="jobs-from-input" />
-        <input type="date" id="jobs-to-input" />
+        <input type="date" id="jobs-from-input" data-i18n-title="label.from" />
+        <input type="date" id="jobs-to-input" data-i18n-title="label.to" />
         <button type="submit" data-i18n="jobs.filter">بحث</button>
         <button type="button" id="jobs-reset-btn" class="secondary" data-i18n="jobs.reset">مسح</button>
       </form>
@@ -263,9 +263,9 @@
       <div class="pagination-bar">
         <span id="jobs-count" class="muted"></span>
         <div class="pagination-controls">
-          <button id="jobs-prev-btn" type="button" class="secondary" disabled>&larr; Prev</button>
-          <span id="jobs-page-info">Page 1</span>
-          <button id="jobs-next-btn" type="button" class="secondary" disabled>Next &rarr;</button>
+          <button id="jobs-prev-btn" type="button" class="secondary" disabled data-i18n="label.prev">السابق</button>
+          <span id="jobs-page-info"></span>
+          <button id="jobs-next-btn" type="button" class="secondary" disabled data-i18n="label.next">التالي</button>
         </div>
       </div>
     </section>
@@ -274,7 +274,7 @@
     <section id="reconciliation-section" hidden>
       <header>
         <h2 data-i18n="disputes.title">النزاعات والمطابقة</h2>
-        <button id="refresh-reconciliation-btn" type="button" data-i18n="disputes.refresh">تحديث</button>
+        <button id="refresh-reconciliation-btn" type="button" class="secondary" data-i18n="disputes.refresh">تحديث</button>
       </header>
 
       <p id="reconciliation-error" class="error banner" hidden></p>
@@ -297,9 +297,9 @@
       <div class="pagination-bar">
         <span id="reconciliation-count" class="muted"></span>
         <div class="pagination-controls">
-          <button id="reconciliation-prev-btn" type="button" class="secondary" disabled>&larr; Prev</button>
-          <span id="reconciliation-page-info">Page 1</span>
-          <button id="reconciliation-next-btn" type="button" class="secondary" disabled>Next &rarr;</button>
+          <button id="reconciliation-prev-btn" type="button" class="secondary" disabled data-i18n="label.prev">السابق</button>
+          <span id="reconciliation-page-info"></span>
+          <button id="reconciliation-next-btn" type="button" class="secondary" disabled data-i18n="label.next">التالي</button>
         </div>
       </div>
     </section>
@@ -308,7 +308,7 @@
     <section id="subscriptions-section" hidden>
       <header>
         <h2 data-i18n="subscriptions.title">الاشتراكات</h2>
-        <button id="refresh-subscriptions-btn" type="button" data-i18n="subscriptions.refresh">تحديث</button>
+        <button id="refresh-subscriptions-btn" type="button" class="secondary" data-i18n="subscriptions.refresh">تحديث</button>
       </header>
 
       <div class="segmented" id="subscriptions-switch" role="tablist">
@@ -338,9 +338,9 @@
         <div class="pagination-bar">
           <span id="subscriptions-queue-count" class="muted"></span>
           <div class="pagination-controls">
-            <button id="subscriptions-queue-prev-btn" type="button" class="secondary" disabled>&larr; Prev</button>
-            <span id="subscriptions-queue-page-info">Page 1</span>
-            <button id="subscriptions-queue-next-btn" type="button" class="secondary" disabled>Next &rarr;</button>
+            <button id="subscriptions-queue-prev-btn" type="button" class="secondary" disabled data-i18n="label.prev">السابق</button>
+            <span id="subscriptions-queue-page-info"></span>
+            <button id="subscriptions-queue-next-btn" type="button" class="secondary" disabled data-i18n="label.next">التالي</button>
           </div>
         </div>
       </div>
@@ -348,13 +348,13 @@
       <!-- View 2: every subscription (tiers, expiry, audit trail) -->
       <div id="subscriptions-all-view" role="tabpanel" hidden>
         <form id="subscriptions-filter-form" class="toolbar">
-          <input type="text" id="subscriptions-search-input" placeholder="Search tenant ID or reason..." autocomplete="off" />
+          <input type="text" id="subscriptions-search-input" data-i18n-placeholder="subscriptions.search" autocomplete="off" />
           <select id="subscriptions-status-filter">
-            <option value="">All Tiers</option>
-            <option value="pending_payment">Pending Payment</option>
-            <option value="paid">Paid</option>
-            <option value="free">Free</option>
-            <option value="cancelled">Cancelled</option>
+            <option value="" data-i18n="label.all"></option>
+            <option value="pending_payment" data-i18n="label.tier.pending_payment"></option>
+            <option value="paid" data-i18n="label.tier.paid"></option>
+            <option value="free" data-i18n="label.tier.free"></option>
+            <option value="cancelled" data-i18n="label.tier.cancelled"></option>
           </select>
           <button type="submit" data-i18n="subscriptions.filter">بحث</button>
           <button type="button" id="subscriptions-reset-btn" class="secondary" data-i18n="subscriptions.reset">مسح</button>
@@ -379,9 +379,9 @@
         <div class="pagination-bar">
           <span id="subscriptions-count" class="muted"></span>
           <div class="pagination-controls">
-            <button id="subscriptions-prev-btn" type="button" class="secondary" disabled>&larr; Prev</button>
-            <span id="subscriptions-page-info">Page 1</span>
-            <button id="subscriptions-next-btn" type="button" class="secondary" disabled>Next &rarr;</button>
+            <button id="subscriptions-prev-btn" type="button" class="secondary" disabled data-i18n="label.prev">السابق</button>
+            <span id="subscriptions-page-info"></span>
+            <button id="subscriptions-next-btn" type="button" class="secondary" disabled data-i18n="label.next">التالي</button>
           </div>
         </div>
       </div>
@@ -391,21 +391,21 @@
     <section id="services-section" hidden>
       <header>
         <h2 data-i18n="services.title">خدمات السوق</h2>
-        <button id="refresh-services-btn" type="button" data-i18n="services.refresh">تحديث</button>
+        <button id="refresh-services-btn" type="button" class="secondary" data-i18n="services.refresh">تحديث</button>
       </header>
 
       <form id="services-filter-form" class="toolbar">
-        <input type="text" id="services-tenant-input" placeholder="Tenant ID" autocomplete="off" />
-        <input type="text" id="services-name-input" placeholder="Service name" autocomplete="off" />
+        <input type="text" id="services-tenant-input" data-i18n-placeholder="services.tenantId" autocomplete="off" />
+        <input type="text" id="services-name-input" data-i18n-placeholder="services.name" autocomplete="off" />
         <select id="services-photo-filter">
-          <option value="">Any Photo</option>
-          <option value="true">With photo</option>
-          <option value="false">Without photo</option>
+          <option value="" data-i18n="services.anyPhoto"></option>
+          <option value="true" data-i18n="services.withPhoto"></option>
+          <option value="false" data-i18n="services.withoutPhoto"></option>
         </select>
         <select id="services-hidden-filter">
-          <option value="">Any Visibility</option>
-          <option value="true">Hidden</option>
-          <option value="false">Visible</option>
+          <option value="" data-i18n="services.anyVisibility"></option>
+          <option value="true" data-i18n="services.hidden"></option>
+          <option value="false" data-i18n="services.visible"></option>
         </select>
         <button type="submit" data-i18n="services.filter">بحث</button>
         <button type="button" id="services-reset-btn" class="secondary" data-i18n="services.reset">مسح</button>
@@ -429,9 +429,9 @@
       <div class="pagination-bar">
         <span id="services-count" class="muted"></span>
         <div class="pagination-controls">
-          <button id="services-prev-btn" type="button" class="secondary" disabled>&larr; Prev</button>
-          <span id="services-page-info">Page 1</span>
-          <button id="services-next-btn" type="button" class="secondary" disabled>Next &rarr;</button>
+          <button id="services-prev-btn" type="button" class="secondary" disabled data-i18n="label.prev">السابق</button>
+          <span id="services-page-info"></span>
+          <button id="services-next-btn" type="button" class="secondary" disabled data-i18n="label.next">التالي</button>
         </div>
       </div>
     </section>
@@ -440,16 +440,16 @@
     <section id="tickets-section" hidden>
       <header>
         <h2 data-i18n="tickets.title">تذاكر الدعم</h2>
-        <button id="refresh-tickets-btn" type="button" data-i18n="tickets.refresh">تحديث</button>
+        <button id="refresh-tickets-btn" type="button" class="secondary" data-i18n="tickets.refresh">تحديث</button>
       </header>
 
       <form id="tickets-filter-form" class="toolbar">
-        <input type="text" id="tickets-search-input" placeholder="Search ticket ID, customer ID, or context..." autocomplete="off" />
+        <input type="text" id="tickets-search-input" data-i18n-placeholder="tickets.search" autocomplete="off" />
         <select id="tickets-status-filter">
-          <option value="">All Statuses</option>
-          <option value="pending">Pending</option>
-          <option value="assigned">Assigned</option>
-          <option value="resolved">Resolved</option>
+          <option value="" data-i18n="label.allStatuses">كل الحالات</option>
+          <option value="pending" data-i18n="label.ticket.pending"></option>
+          <option value="assigned" data-i18n="label.ticket.assigned"></option>
+          <option value="resolved" data-i18n="label.ticket.resolved"></option>
         </select>
         <button type="submit" data-i18n="tickets.filter">بحث</button>
         <button type="button" id="tickets-reset-btn" class="secondary" data-i18n="tickets.reset">مسح</button>
@@ -475,9 +475,9 @@
       <div class="pagination-bar">
         <span id="tickets-count" class="muted"></span>
         <div class="pagination-controls">
-          <button id="tickets-prev-btn" type="button" class="secondary" disabled>&larr; Prev</button>
-          <span id="tickets-page-info">Page 1</span>
-          <button id="tickets-next-btn" type="button" class="secondary" disabled>Next &rarr;</button>
+          <button id="tickets-prev-btn" type="button" class="secondary" disabled data-i18n="label.prev">السابق</button>
+          <span id="tickets-page-info"></span>
+          <button id="tickets-next-btn" type="button" class="secondary" disabled data-i18n="label.next">التالي</button>
         </div>
       </div>
 
@@ -485,13 +485,13 @@
       <div id="ticket-chat-card" class="ticket-chat-card" hidden>
         <div class="chat-header">
           <div>
-            <h3 id="chat-ticket-title">Ticket Chat</h3>
+            <h3 id="chat-ticket-title"></h3>
             <span id="chat-ticket-meta" class="muted small"></span>
           </div>
           <div class="chat-actions">
-            <button id="chat-kyc-docs-btn" type="button" class="btn-sm secondary" title="View Customer KYC Documents">View KYC</button>
-            <button id="chat-resolve-btn" type="button" class="btn-sm">Resolve Ticket…</button>
-            <button id="chat-close-btn" type="button" class="btn-sm secondary">Close Chat</button>
+            <button id="chat-kyc-docs-btn" type="button" class="btn-sm secondary" data-i18n="tickets.chat.docs"></button>
+            <button id="chat-resolve-btn" type="button" class="btn-sm" data-i18n="tickets.chat.resolve"></button>
+            <button id="chat-close-btn" type="button" class="btn-sm secondary" data-i18n="tickets.chat.close"></button>
           </div>
         </div>
 
@@ -499,14 +499,14 @@
 
         <div id="ticket-chat-file-preview" class="file-preview-bar" hidden>
           <span id="ticket-chat-file-name" class="file-name"></span>
-          <button type="button" id="ticket-chat-file-remove" class="remove-btn" title="Remove attachment">&times;</button>
+          <button type="button" id="ticket-chat-file-remove" class="remove-btn" data-i18n-title="tickets.chat.removeFile">&times;</button>
         </div>
 
         <form id="ticket-chat-form" class="chat-input-bar">
           <input type="file" id="ticket-chat-file-input" accept="image/jpeg,image/png,application/pdf" hidden />
-          <button type="button" id="ticket-chat-attach-btn" class="attach-btn" title="Attach image or PDF">📎</button>
-          <input type="text" id="ticket-chat-input" placeholder="Type a message to the customer..." autocomplete="off" />
-          <button type="submit" id="ticket-chat-send-btn">Send</button>
+          <button type="button" id="ticket-chat-attach-btn" class="attach-btn" data-i18n-title="tickets.chat.attach">📎</button>
+          <input type="text" id="ticket-chat-input" data-i18n-placeholder="tickets.chat.placeholder" autocomplete="off" />
+          <button type="submit" id="ticket-chat-send-btn" data-i18n="tickets.chat.send"></button>
         </form>
       </div>
     </section>
@@ -515,16 +515,16 @@
     <section id="payouts-section" hidden>
       <header>
         <h2 data-i18n="payouts.title">طلبات الصرف</h2>
-        <button id="refresh-payouts-btn" type="button" data-i18n="payouts.refresh">تحديث</button>
+        <button id="refresh-payouts-btn" type="button" class="secondary" data-i18n="payouts.refresh">تحديث</button>
       </header>
 
       <form id="payouts-filter-form" class="toolbar">
         <select id="payouts-status-filter">
-          <option value="">All Statuses</option>
-          <option value="requested">Requested</option>
-          <option value="approved">Approved</option>
-          <option value="paid">Paid</option>
-          <option value="rejected">Rejected</option>
+          <option value="" data-i18n="label.allStatuses">كل الحالات</option>
+          <option value="requested" data-i18n="label.payout.requested"></option>
+          <option value="approved" data-i18n="label.payout.approved"></option>
+          <option value="paid" data-i18n="label.payout.paid"></option>
+          <option value="rejected" data-i18n="label.payout.rejected"></option>
         </select>
         <button type="submit" data-i18n="payouts.filter">بحث</button>
         <button type="button" id="payouts-reset-btn" class="secondary" data-i18n="payouts.reset">مسح</button>
@@ -540,8 +540,8 @@
             <th data-i18n="payouts.col.amount">المبلغ</th>
             <th data-i18n="payouts.col.method">الطريقة</th>
             <th data-i18n="payouts.col.status">الحالة</th>
-            <th>Requested At</th>
-            <th>Action / Notes</th>
+            <th data-i18n="payouts.col.created"></th>
+            <th data-i18n="payouts.col.action"></th>
           </tr>
         </thead>
         <tbody></tbody>
@@ -550,9 +550,9 @@
       <div class="pagination-bar">
         <span id="payouts-count" class="muted"></span>
         <div class="pagination-controls">
-          <button id="payouts-prev-btn" type="button" class="secondary" disabled>&larr; Prev</button>
-          <span id="payouts-page-info">Page 1</span>
-          <button id="payouts-next-btn" type="button" class="secondary" disabled>Next &rarr;</button>
+          <button id="payouts-prev-btn" type="button" class="secondary" disabled data-i18n="label.prev">السابق</button>
+          <span id="payouts-page-info"></span>
+          <button id="payouts-next-btn" type="button" class="secondary" disabled data-i18n="label.next">التالي</button>
         </div>
       </div>
     </section>
@@ -561,15 +561,15 @@
     <section id="audit-section" hidden>
       <header>
         <h2 data-i18n="audit.title">سجل التدقيق</h2>
-        <button id="refresh-audit-btn" type="button" data-i18n="audit.refresh">تحديث</button>
+        <button id="refresh-audit-btn" type="button" class="secondary" data-i18n="audit.refresh">تحديث</button>
       </header>
 
       <form id="audit-filter-form" class="toolbar">
-        <input type="text" id="audit-actor-input" placeholder="Reviewer ID" autocomplete="off" />
-        <input type="text" id="audit-action-input" placeholder="Action (job.cancel)" autocomplete="off" />
-        <input type="text" id="audit-target-input" placeholder="Target ID" autocomplete="off" />
-        <input type="date" id="audit-from-input" />
-        <input type="date" id="audit-to-input" />
+        <input type="text" id="audit-actor-input" data-i18n-placeholder="audit.filterActor" autocomplete="off" />
+        <select id="audit-action-input"><option value="" data-i18n="audit.allActions"></option></select>
+        <input type="text" id="audit-target-input" data-i18n-placeholder="audit.filterTarget" autocomplete="off" />
+        <input type="date" id="audit-from-input" data-i18n-title="label.from" />
+        <input type="date" id="audit-to-input" data-i18n-title="label.to" />
         <button type="submit" data-i18n="audit.filter">بحث</button>
         <button type="button" id="audit-reset-btn" class="secondary" data-i18n="audit.reset">مسح</button>
       </form>
@@ -597,9 +597,9 @@
       <div class="pagination-bar">
         <span id="audit-count" class="muted"></span>
         <div class="pagination-controls">
-          <button id="audit-prev-btn" type="button" class="secondary" disabled>&larr; Prev</button>
-          <span id="audit-page-info">Page 1</span>
-          <button id="audit-next-btn" type="button" class="secondary" disabled>Next &rarr;</button>
+          <button id="audit-prev-btn" type="button" class="secondary" disabled data-i18n="label.prev">السابق</button>
+          <span id="audit-page-info"></span>
+          <button id="audit-next-btn" type="button" class="secondary" disabled data-i18n="label.next">التالي</button>
         </div>
       </div>
     </section>
@@ -608,7 +608,7 @@
     <section id="versions-section" hidden>
       <header>
         <h2 data-i18n="versions.title">إصدارات التطبيق</h2>
-        <button id="refresh-versions-btn" type="button" data-i18n="versions.refresh">تحديث</button>
+        <button id="refresh-versions-btn" type="button" class="secondary" data-i18n="versions.refresh">تحديث</button>
       </header>
 
       <p id="versions-error" class="error banner" hidden></p>
@@ -650,7 +650,7 @@
     <section id="notifications-section" hidden>
       <header>
         <h2 data-i18n="notifications.title">الإشعارات والإعلانات</h2>
-        <button id="refresh-notifications-btn" type="button" data-i18n="notifications.refresh">تحديث</button>
+        <button id="refresh-notifications-btn" type="button" class="secondary" data-i18n="notifications.refresh">تحديث</button>
       </header>
 
       <p id="notifications-error" class="error banner" hidden></p>
@@ -751,9 +751,9 @@
       <div class="pagination-bar">
         <span id="notif-sends-count" class="muted"></span>
         <div class="pagination-controls">
-          <button id="notif-sends-prev-btn" type="button" class="secondary" disabled>&larr; Prev</button>
-          <span id="notif-sends-page-info">Page 1</span>
-          <button id="notif-sends-next-btn" type="button" class="secondary" disabled>Next &rarr;</button>
+          <button id="notif-sends-prev-btn" type="button" class="secondary" disabled data-i18n="label.prev">السابق</button>
+          <span id="notif-sends-page-info"></span>
+          <button id="notif-sends-next-btn" type="button" class="secondary" disabled data-i18n="label.next">التالي</button>
         </div>
       </div>
     </section>
@@ -761,31 +761,31 @@
 
     <!-- Dialog: Suspend Account -->
     <dialog id="suspend-dialog">
-      <h2>Suspend Account</h2>
+      <h2 data-i18n="accounts.suspend.title"></h2>
       <p id="suspend-target" class="muted"></p>
-      <p class="warning-callout">Suspending will immediately revoke all active JWT tokens and block user login.</p>
-      <label for="suspend-reason">Reason for suspension (required) <span class="required">*</span></label>
+      <p class="warning-callout" data-i18n="accounts.suspend.warning"></p>
+      <label for="suspend-reason"><span data-i18n="accounts.suspend.reason"></span> <span class="required">*</span></label>
       <textarea id="suspend-reason" maxlength="1000" rows="3" required
-        placeholder="Explain why this account is being suspended"></textarea>
+        data-i18n-placeholder="accounts.suspend.placeholder"></textarea>
       <p id="suspend-error" class="error" hidden></p>
       <menu>
-        <button id="suspend-cancel" type="button" class="secondary">Cancel</button>
-        <button id="suspend-submit" type="button" class="danger">Suspend Account</button>
+        <button id="suspend-cancel" type="button" class="secondary" data-i18n="label.cancel"></button>
+        <button id="suspend-submit" type="button" class="danger" data-i18n="accounts.suspend.submit"></button>
       </menu>
     </dialog>
 
     <!-- Dialog: Reactivate Account -->
     <dialog id="reactivate-dialog">
-      <h2>Reactivate Account</h2>
+      <h2 data-i18n="accounts.reactivate.title"></h2>
       <p id="reactivate-target" class="muted"></p>
-      <p class="info-callout">Reactivating will restore account access and permit login immediately.</p>
-      <label for="reactivate-reason">Reason for reactivation (optional)</label>
+      <p class="info-callout" data-i18n="accounts.reactivate.info"></p>
+      <label for="reactivate-reason" data-i18n="accounts.reactivate.reason"></label>
       <textarea id="reactivate-reason" maxlength="1000" rows="3"
-        placeholder="Optional notes or appeal details"></textarea>
+        data-i18n-placeholder="accounts.reactivate.placeholder"></textarea>
       <p id="reactivate-error" class="error" hidden></p>
       <menu>
-        <button id="reactivate-cancel" type="button" class="secondary">Cancel</button>
-        <button id="reactivate-submit" type="button">Reactivate Account</button>
+        <button id="reactivate-cancel" type="button" class="secondary" data-i18n="label.cancel"></button>
+        <button id="reactivate-submit" type="button" data-i18n="accounts.reactivate.submit"></button>
       </menu>
     </dialog>
 
@@ -812,7 +812,7 @@
       <p class="warning-callout" data-i18n="jobs.cancel.warning">Cancelling releases courier locks, refunds locked escrow for wallet-paid jobs and notifies the parties.</p>
       <label for="job-cancel-reason"><span data-i18n="jobs.cancel.reason">سبب الإلغاء</span> <span class="required">*</span></label>
       <textarea id="job-cancel-reason" maxlength="1000" rows="3" required
-        placeholder="Why is this job cancelled?"></textarea>
+        data-i18n-placeholder="jobs.reasonPlaceholder"></textarea>
       <p id="job-cancel-error" class="error" hidden></p>
       <menu>
         <button id="job-cancel-cancel" type="button" class="secondary" data-i18n="jobs.cancel.close">إلغاء</button>
@@ -827,7 +827,7 @@
       <p class="info-callout" data-i18n="jobs.cod.info">Only for jobs in escrow reconciliation with cash already collected (payment method COD, no locked escrow).</p>
       <label for="job-cod-reason"><span data-i18n="jobs.cod.reason">سبب الإتمام</span> <span class="required">*</span></label>
       <textarea id="job-cod-reason" maxlength="1000" rows="3" required
-        placeholder="How was the cash collection verified?"></textarea>
+        data-i18n-placeholder="jobs.codPlaceholder"></textarea>
       <p id="job-cod-error" class="error" hidden></p>
       <menu>
         <button id="job-cod-cancel" type="button" class="secondary" data-i18n="jobs.cod.close">إلغاء</button>
@@ -855,7 +855,7 @@
       </div>
       <label for="resolve-dispute-reason"><span data-i18n="disputes.resolve.reason">سبب القرار</span> <span class="required">*</span></label>
       <textarea id="resolve-dispute-reason" maxlength="1000" rows="3" required
-        placeholder="Explain why this dispute is being resolved with this decision"></textarea>
+        data-i18n-placeholder="label.reasonPlaceholder"></textarea>
       <p id="resolve-dispute-error" class="error" hidden></p>
       <menu>
         <button id="resolve-dispute-cancel" type="button" class="secondary" data-i18n="disputes.resolve.close">Cancel</button>
@@ -889,10 +889,10 @@
     <dialog id="revoke-sub-dialog">
       <h2 data-i18n="subscriptions.revoke.title">إلغاء الاشتراك</h2>
       <p id="revoke-sub-target" class="muted"></p>
-      <p class="warning-callout">Revoking will immediately cancel tenant access to paid SaaS features.</p>
+      <p class="warning-callout" data-i18n="subscriptions.revoke.warning"></p>
       <label for="revoke-sub-reason"><span data-i18n="subscriptions.revoke.reason">Reason for revocation (required)</span> <span class="required">*</span></label>
       <textarea id="revoke-sub-reason" maxlength="1000" rows="3" required
-        placeholder="Explain why this subscription is being revoked / cancelled"></textarea>
+        data-i18n-placeholder="label.reasonPlaceholder"></textarea>
       <p id="revoke-sub-error" class="error" hidden></p>
       <menu>
         <button id="revoke-sub-cancel" type="button" class="secondary" data-i18n="subscriptions.revoke.close">Cancel</button>
@@ -913,7 +913,7 @@
       <label class="checkbox-label"><input type="checkbox" id="version-enforce-input" /> <span data-i18n="versions.dialog.enforce">إلزام الحد الأدنى</span></label>
       <label for="version-reason-input"><span data-i18n="versions.dialog.reason">سبب التحديث</span> <span class="required">*</span></label>
       <textarea id="version-reason-input" maxlength="1000" rows="3" required
-        placeholder="Why is the version policy changed?"></textarea>
+        data-i18n-placeholder="label.reasonPlaceholder"></textarea>
       <p id="version-update-error" class="error" hidden></p>
       <menu>
         <button id="version-update-cancel" type="button" class="secondary" data-i18n="versions.dialog.close">Cancel</button>
@@ -923,11 +923,11 @@
 
     <!-- Dialog: Service moderation action (hide / unhide / photo removal) -->
     <dialog id="service-action-dialog">
-      <h2 id="service-action-title">Service action</h2>
+      <h2 id="service-action-title"></h2>
       <p id="service-action-target" class="muted"></p>
-      <label for="service-action-reason"><span id="service-action-reason-label">Reason</span> <span class="required">*</span></label>
+      <label for="service-action-reason"><span id="service-action-reason-label" data-i18n="services.action.reason"></span> <span class="required">*</span></label>
       <textarea id="service-action-reason" maxlength="1000" rows="3" required
-        placeholder="Why is this action taken?"></textarea>
+        data-i18n-placeholder="label.reasonPlaceholder"></textarea>
       <p id="service-action-error" class="error" hidden></p>
       <menu>
         <button id="service-action-cancel" type="button" class="secondary" data-i18n="services.action.close">Cancel</button>
@@ -942,7 +942,7 @@
       <div id="resolve-ticket-details" class="dispute-details-card"></div>
       <label for="resolve-ticket-note"><span data-i18n="tickets.resolve.note">ملاحظة الحل / الإجراء المتخذ</span> <span class="required">*</span></label>
       <textarea id="resolve-ticket-note" maxlength="1000" rows="3" required
-        placeholder="Document the resolution, customer follow-up, or root cause"></textarea>
+        data-i18n-placeholder="tickets.resolve.placeholder"></textarea>
       <p id="resolve-ticket-error" class="error" hidden></p>
       <menu>
         <button id="resolve-ticket-cancel" type="button" class="secondary" data-i18n="tickets.resolve.close">Cancel</button>
@@ -952,41 +952,41 @@
 
     <!-- Dialog: Reject Payout Request -->
     <dialog id="reject-payout-modal">
-      <h2 data-i18n="payouts.reject.title">رفض طلب الصرف</h2>
+      <h2 data-i18n="payouts.rejectDialog.title">رفض طلب الصرف</h2>
       <p id="reject-payout-target" class="muted"></p>
-      <p class="warning-callout" data-i18n="payouts.reject.warning">Rejecting will restore the tenant's wallet balance and record a compensation ledger entry.</p>
-      <label for="reject-payout-reason"><span data-i18n="payouts.reject.reason">سبب الرفض</span> <span class="required">*</span></label>
+      <p class="warning-callout" data-i18n="payouts.rejectDialog.warning">Rejecting will restore the tenant's wallet balance and record a compensation ledger entry.</p>
+      <label for="reject-payout-reason"><span data-i18n="payouts.rejectDialog.reason">سبب الرفض</span> <span class="required">*</span></label>
       <textarea id="reject-payout-reason" maxlength="1000" rows="3" required
-        placeholder="Explain why this payout request is being rejected (e.g. invalid banking details)"></textarea>
+        data-i18n-placeholder="payouts.rejectDialog.placeholder"></textarea>
       <p id="reject-payout-error" class="error" hidden></p>
       <menu>
-        <button id="reject-payout-cancel" type="button" class="secondary" data-i18n="payouts.reject.close">Cancel</button>
-        <button id="reject-payout-submit" type="button" class="danger" data-i18n="payouts.reject.submit">Confirm Rejection</button>
+        <button id="reject-payout-cancel" type="button" class="secondary" data-i18n="payouts.rejectDialog.close">Cancel</button>
+        <button id="reject-payout-submit" type="button" class="danger" data-i18n="payouts.rejectDialog.submit">Confirm Rejection</button>
       </menu>
     </dialog>
 
     <!-- Dialog: View User KYC Documents (Admin Access with Mandatory Reason) -->
     <dialog id="user-docs-dialog">
-      <h2>User KYC Documents</h2>
+      <h2 data-i18n="kycdocs.title"></h2>
       <p id="user-docs-target" class="muted"></p>
       <div id="user-docs-reason-form">
-        <p class="info-callout">Viewing user identity documents requires a mandatory audit reason (logged to security compliance trail).</p>
-        <label for="user-docs-reason">Audit Reason (required) <span class="required">*</span></label>
-        <textarea id="user-docs-reason" maxlength="1000" rows="2" placeholder="e.g., Ticket dispute verification or compliance identity re-check" required></textarea>
+        <p class="info-callout" data-i18n="kycdocs.info"></p>
+        <label for="user-docs-reason"><span data-i18n="kycdocs.reason"></span> <span class="required">*</span></label>
+        <textarea id="user-docs-reason" maxlength="1000" rows="2" data-i18n-placeholder="kycdocs.placeholder" required></textarea>
         <p id="user-docs-reason-error" class="error" hidden></p>
         <menu>
-          <button id="user-docs-reason-cancel" type="button" class="secondary">Cancel</button>
-          <button id="user-docs-fetch-btn" type="button">Retrieve Documents</button>
+          <button id="user-docs-reason-cancel" type="button" class="secondary" data-i18n="label.cancel"></button>
+          <button id="user-docs-fetch-btn" type="button" data-i18n="kycdocs.fetch"></button>
         </menu>
       </div>
       <div id="user-docs-results" hidden>
         <div id="user-docs-status-bar" class="doc-status-banner"></div>
         <div class="doc-grid" id="user-docs-links"></div>
-        <p id="user-docs-empty" class="muted" hidden>No documents on file for this user.</p>
+        <p id="user-docs-empty" class="muted" hidden data-i18n="kycdocs.empty"></p>
         <p id="user-docs-error" class="error" hidden></p>
         <menu>
-          <button id="user-docs-refresh-btn" type="button" class="secondary">Refresh URLs</button>
-          <button id="user-docs-close" type="button" class="secondary">Close</button>
+          <button id="user-docs-refresh-btn" type="button" class="secondary" data-i18n="kycdocs.refresh"></button>
+          <button id="user-docs-close" type="button" class="secondary" data-i18n="label.close"></button>
         </menu>
       </div>
     </dialog>

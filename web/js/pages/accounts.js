@@ -2,9 +2,10 @@
 // suspend / reactivate with mandatory reason, KYC docs viewer entry point.
 
 import { api, isUnauthorized, readError } from '../core/api.js';
-import { show, hide, el, detailRow } from '../core/dom.js';
-import { capitalize } from '../core/format.js';
+import { show, hide, el, detailRow, badge, verificationBadgeClass } from '../core/dom.js';
+import { formatDate } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
+import { label, verificationLabel } from '../core/labels.js';
 import { can } from '../core/roles.js';
 import state from '../core/state.js';
 import { openDialog, closeDialog } from '../core/ui/dialog.js';
@@ -40,6 +41,39 @@ addTranslations('accounts', {
       suspended: 'موقوف',
       none: 'لا يوجد',
     },
+    title: 'الحسابات',
+    refresh: 'تحديث',
+    filter: 'بحث',
+    reset: 'مسح',
+    search: 'اسم المستخدم أو الإيميل أو المعرف',
+    allRoles: 'كل الأدوار',
+    noName: '(من غير اسم)',
+    empty: 'مفيش حسابات بالبحث ده.',
+    loadFailed: 'الحسابات ما اتحملتش: {error}',
+    reason: 'السبب: {reason}',
+    docs: 'المستندات',
+    suspendAction: 'إيقاف…',
+    reactivateAction: 'إعادة تفعيل…',
+    target: '{name} ({email})، {role}، معرف {id}',
+    suspend: {
+      title: 'إيقاف الحساب',
+      warning: 'صاحب الحساب هيخرج فوراً من كل الأجهزة ومش هيقدر يدخل تاني.',
+      reason: 'سبب الإيقاف',
+      placeholder: 'اشرح ليه الحساب بيتوقف',
+      required: 'سبب الإيقاف مطلوب.',
+      submit: 'إيقاف الحساب',
+      failed: 'الحساب ما اتوقفش: {error}',
+      done: 'الحساب اتوقف.',
+    },
+    reactivate: {
+      title: 'إعادة تفعيل الحساب',
+      info: 'صاحب الحساب هيقدر يدخل تاني على طول.',
+      reason: 'السبب (اختياري)',
+      placeholder: 'ملاحظات أو تفاصيل التظلم',
+      submit: 'إعادة التفعيل',
+      failed: 'الحساب ما اتفعلش: {error}',
+      done: 'الحساب رجع يشتغل.',
+    },
   },
   en: {
     col: {
@@ -68,6 +102,39 @@ addTranslations('accounts', {
       suspended: 'Suspended',
       none: 'None',
     },
+    title: 'Accounts',
+    refresh: 'Refresh',
+    filter: 'Search',
+    reset: 'Reset',
+    search: 'Username, email or user ID',
+    allRoles: 'All roles',
+    noName: '(no username)',
+    empty: 'No accounts match this search.',
+    loadFailed: 'Failed to load accounts: {error}',
+    reason: 'Reason: {reason}',
+    docs: 'Documents',
+    suspendAction: 'Suspend…',
+    reactivateAction: 'Reactivate…',
+    target: '{name} ({email}), {role}, ID {id}',
+    suspend: {
+      title: 'Suspend account',
+      warning: 'The account holder is signed out of every device at once and cannot sign in again.',
+      reason: 'Reason for suspension',
+      placeholder: 'Explain why this account is being suspended',
+      required: 'A reason is required to suspend an account.',
+      submit: 'Suspend account',
+      failed: 'The account was not suspended: {error}',
+      done: 'The account was suspended.',
+    },
+    reactivate: {
+      title: 'Reactivate account',
+      info: 'The account holder can sign in again right away.',
+      reason: 'Reason (optional)',
+      placeholder: 'Notes or appeal details',
+      submit: 'Reactivate account',
+      failed: 'The account was not reactivated: {error}',
+      done: 'The account is active again.',
+    },
   },
 });
 
@@ -91,7 +158,7 @@ export async function loadAccounts() {
   } catch (e) {
     if (isUnauthorized(e)) return;
     const err = document.getElementById('accounts-error');
-    err.textContent = `Failed to load accounts: ${e.message}`;
+    err.textContent = t('accounts.loadFailed', { error: e.message });
     show(err);
     return;
   }
@@ -115,7 +182,7 @@ export async function loadAccounts() {
     renderRow: accountRow,
   });
 
-  table.updatePagination({ items: accounts.length, total: st.total, page: st.page, limit: st.limit, countNoun: 'accounts' });
+  table.updatePagination({ items: accounts.length, total: st.total, page: st.page, limit: st.limit });
 }
 
 function accountRow(acc) {
@@ -124,50 +191,42 @@ function accountRow(acc) {
   // User Info
   const userTd = document.createElement('td');
   userTd.innerHTML = `<strong></strong><br><span class="muted"></span><br><code class="id-tag"></code>`;
-  userTd.querySelector('strong').textContent = acc.username || '(no username)';
+  userTd.querySelector('strong').textContent = acc.username || t('accounts.noName');
   userTd.querySelector('.muted').textContent = acc.email || '';
   userTd.querySelector('.id-tag').textContent = acc.id || '';
   tr.appendChild(userTd);
 
   // Role
   const roleTd = document.createElement('td');
-  roleTd.textContent = capitalize(acc.role);
+  roleTd.textContent = label('role', acc.role);
   tr.appendChild(roleTd);
 
   // Verification
   const kycTd = document.createElement('td');
   const vStatus = acc.kyc_status || acc.kye_status;
-  if (vStatus === 'approved') {
-    kycTd.innerHTML = `<span class="badge badge-approved">Approved</span>`;
-  } else if (vStatus === 'pending_super_admin_approval') {
-    kycTd.innerHTML = `<span class="badge badge-pending">Pending</span>`;
-  } else if (vStatus === 'rejected') {
-    kycTd.innerHTML = `<span class="badge badge-rejected">Rejected</span>`;
-  } else {
-    kycTd.innerHTML = `<span class="muted">None</span>`;
-  }
+  kycTd.appendChild(vStatus ? badge(verificationBadgeClass(vStatus), verificationLabel(vStatus)) : el('span', 'muted', verificationLabel(vStatus)));
   tr.appendChild(kycTd);
 
   // Standing / Account Status
   const standingTd = document.createElement('td');
   const isSuspended = acc.account_status === 'suspended' || !acc.is_active;
   if (isSuspended) {
-    standingTd.innerHTML = `<span class="badge badge-suspended">Suspended</span>`;
+    standingTd.appendChild(badge('badge-suspended', t('label.account.suspended')));
     if (acc.suspension_reason) {
       const reasonSpan = document.createElement('div');
       reasonSpan.className = 'reason-note';
-      reasonSpan.textContent = `Reason: ${acc.suspension_reason}`;
+      reasonSpan.textContent = t('accounts.reason', { reason: acc.suspension_reason });
       standingTd.appendChild(reasonSpan);
     }
   } else {
-    standingTd.innerHTML = `<span class="badge badge-active">Active</span>`;
+    standingTd.appendChild(badge('badge-active', t('label.account.active')));
   }
   tr.appendChild(standingTd);
 
   // Created Date
   const dateTd = document.createElement('td');
   dateTd.className = 'muted small';
-  dateTd.textContent = acc.created_at ? new Date(acc.created_at).toLocaleDateString() : '—';
+  dateTd.textContent = formatDate(acc.created_at);
   tr.appendChild(dateTd);
 
   // Actions
@@ -175,7 +234,7 @@ function accountRow(acc) {
   const kycDocsBtn = document.createElement('button');
   kycDocsBtn.type = 'button';
   kycDocsBtn.className = 'btn-sm secondary';
-  kycDocsBtn.textContent = 'KYC Docs';
+  kycDocsBtn.textContent = t('accounts.docs');
   kycDocsBtn.addEventListener('click', (ev) => {
     ev.stopPropagation();
     openUserDocsDialog(acc);
@@ -188,7 +247,7 @@ function accountRow(acc) {
     const reactivateBtn = document.createElement('button');
     reactivateBtn.type = 'button';
     reactivateBtn.className = 'btn-sm';
-    reactivateBtn.textContent = 'Reactivate…';
+    reactivateBtn.textContent = t('accounts.reactivateAction');
     reactivateBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
       openReactivateDialog(acc);
@@ -198,7 +257,7 @@ function accountRow(acc) {
     const suspendBtn = document.createElement('button');
     suspendBtn.type = 'button';
     suspendBtn.className = 'btn-sm danger';
-    suspendBtn.textContent = 'Suspend…';
+    suspendBtn.textContent = t('accounts.suspendAction');
     suspendBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
       openSuspendDialog(acc);
@@ -225,16 +284,16 @@ export function openAccountDrawer(acc) {
     details.textContent = '';
     details.appendChild(detailRow(t('accounts.drawer.username'), acc.username || t('accounts.drawer.none')));
     details.appendChild(detailRow(t('accounts.drawer.email'), acc.email || t('accounts.drawer.none')));
-    details.appendChild(detailRow(t('accounts.drawer.role'), capitalize(acc.role)));
+    details.appendChild(detailRow(t('accounts.drawer.role'), label('role', acc.role)));
     details.appendChild(detailRow(t('accounts.drawer.id'), acc.id || '', 'code'));
-    const vStatus = acc.kyc_status || acc.kye_status || t('accounts.drawer.none');
+    const vStatus = verificationLabel(acc.kyc_status || acc.kye_status);
     details.appendChild(detailRow(t('accounts.drawer.kyc'), vStatus));
     const suspended = acc.account_status === 'suspended' || !acc.is_active;
     details.appendChild(detailRow(t('accounts.drawer.standing'), suspended ? t('accounts.drawer.suspended') : t('accounts.drawer.active')));
     if (suspended && acc.suspension_reason) {
       details.appendChild(detailRow(t('accounts.drawer.suspensionReason'), acc.suspension_reason));
     }
-    details.appendChild(detailRow(t('accounts.drawer.created'), acc.created_at ? new Date(acc.created_at).toLocaleDateString() : '—'));
+    details.appendChild(detailRow(t('accounts.drawer.created'), formatDate(acc.created_at)));
   }
 
   const actions = document.getElementById('account-drawer-actions');
@@ -274,10 +333,14 @@ export function closeAccountDrawer() {
   hide(document.getElementById('account-drawer-backdrop'));
 }
 
+function targetText(acc) {
+  return t('accounts.target', { name: acc.username || t('accounts.noName'), email: acc.email, role: label('role', acc.role), id: acc.id });
+}
+
 export function openSuspendDialog(acc) {
   state.targetAccount = acc;
   document.getElementById('suspend-target').textContent =
-    `${acc.username} (${acc.email}) — ${capitalize(acc.role)} [ID: ${acc.id}]`;
+    targetText(acc);
   document.getElementById('suspend-reason').value = '';
   hide(document.getElementById('suspend-error'));
   openDialog('suspend-dialog');
@@ -288,7 +351,7 @@ export async function submitSuspend() {
   const reason = document.getElementById('suspend-reason').value.trim();
   if (!reason) {
     const err = document.getElementById('suspend-error');
-    err.textContent = 'A reason is required to suspend an account.';
+    err.textContent = t('accounts.suspend.required');
     show(err);
     return;
   }
@@ -304,7 +367,7 @@ export async function submitSuspend() {
     });
 
     if (!res.ok) {
-      const msg = await readError(res, 'Suspension failed');
+      const msg = await readError(res, t('label.failed'));
       const err = document.getElementById('suspend-error');
       err.textContent = msg;
       show(err);
@@ -312,16 +375,17 @@ export async function submitSuspend() {
     }
 
     closeDialog('suspend-dialog');
+    toast(t('accounts.suspend.done'), 'ok');
     closeAccountDrawer();
     loadAccounts();
   } catch (e) {
     if (isUnauthorized(e)) return;
     const err = document.getElementById('suspend-error');
     if (err) {
-      err.textContent = `Suspension failed: ${e.message || 'Network error'}`;
+      err.textContent = t('accounts.suspend.failed', { error: e.message || t('label.network') });
       show(err);
     } else {
-      toast(`Suspension failed: ${e.message || 'Network error'}`, 'error');
+      toast(t('accounts.suspend.failed', { error: e.message || t('label.network') }), 'error');
     }
   }
 }
@@ -329,7 +393,7 @@ export async function submitSuspend() {
 export function openReactivateDialog(acc) {
   state.targetAccount = acc;
   document.getElementById('reactivate-target').textContent =
-    `${acc.username} (${acc.email}) — ${capitalize(acc.role)} [ID: ${acc.id}]`;
+    targetText(acc);
   document.getElementById('reactivate-reason').value = '';
   hide(document.getElementById('reactivate-error'));
   openDialog('reactivate-dialog');
@@ -350,7 +414,7 @@ export async function submitReactivate() {
     });
 
     if (!res.ok) {
-      const msg = await readError(res, 'Reactivation failed');
+      const msg = await readError(res, t('label.failed'));
       const err = document.getElementById('reactivate-error');
       err.textContent = msg;
       show(err);
@@ -358,16 +422,17 @@ export async function submitReactivate() {
     }
 
     closeDialog('reactivate-dialog');
+    toast(t('accounts.reactivate.done'), 'ok');
     closeAccountDrawer();
     loadAccounts();
   } catch (e) {
     if (isUnauthorized(e)) return;
     const err = document.getElementById('reactivate-error');
     if (err) {
-      err.textContent = `Reactivation failed: ${e.message || 'Network error'}`;
+      err.textContent = t('accounts.reactivate.failed', { error: e.message || t('label.network') });
       show(err);
     } else {
-      toast(`Reactivation failed: ${e.message || 'Network error'}`, 'error');
+      toast(t('accounts.reactivate.failed', { error: e.message || t('label.network') }), 'error');
     }
   }
 }

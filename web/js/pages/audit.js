@@ -10,12 +10,17 @@
 
 import { api, isUnauthorized } from '../core/api.js';
 import { show, hide, el, badge } from '../core/dom.js';
+import { formatDateTime } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
+import { ACTIONS, label, actionLabel } from '../core/labels.js';
 import state from '../core/state.js';
 import { tableController, changePage } from '../core/ui/table.js';
 
 addTranslations('audit', {
   ar: {
+    filterActor: 'معرف الموظف',
+    allActions: 'كل الإجراءات',
+    filterTarget: 'معرف الهدف',
     title: 'سجل التدقيق',
     refresh: 'تحديث',
     filter: 'بحث',
@@ -41,6 +46,9 @@ addTranslations('audit', {
     noReason: '—',
   },
   en: {
+    filterActor: 'Staff ID',
+    allActions: 'All actions',
+    filterTarget: 'Target ID',
     title: 'Audit log',
     refresh: 'Refresh',
     filter: 'Filter',
@@ -118,7 +126,7 @@ export async function loadAudit() {
     renderRow: auditRow,
   });
 
-  table.updatePagination({ items: entries.length, total: st.total, page: st.page, limit: st.limit, countNoun: 'records' });
+  table.updatePagination({ items: entries.length, total: st.total, page: st.page, limit: st.limit });
 }
 
 // renderSources shows the per-source status (ok / unavailable) so a partial
@@ -133,7 +141,7 @@ function renderSources(sources) {
   for (const [name, status] of Object.entries(sources)) {
     const ok = status === 'ok';
     strip.appendChild(document.createTextNode(' '));
-    strip.appendChild(badge(ok ? 'badge-approved' : 'badge-pending', `${name}: ${t(`audit.sources.${ok ? 'ok' : 'unavailable'}`)}`));
+    strip.appendChild(badge(ok ? 'badge-approved' : 'badge-pending', `${label('source', name)}: ${t(`audit.sources.${ok ? 'ok' : 'unavailable'}`)}`));
   }
 }
 
@@ -142,24 +150,24 @@ function auditRow(entry) {
 
   const timeTd = document.createElement('td');
   timeTd.className = 'muted small';
-  timeTd.textContent = entry.created_at ? new Date(entry.created_at).toLocaleString() : '—';
+  timeTd.textContent = formatDateTime(entry.created_at);
   tr.appendChild(timeTd);
 
   const sourceTd = document.createElement('td');
-  sourceTd.appendChild(el('code', '', entry.source || '—'));
+  sourceTd.appendChild(el('span', '', label('source', entry.source)));
   tr.appendChild(sourceTd);
 
   const actorTd = document.createElement('td');
-  actorTd.appendChild(entry.actor_id ? el('code', '', entry.actor_id) : el('span', 'muted', '—'));
+  actorTd.appendChild(entry.actor_id ? el('code', 'nowrap', entry.actor_id) : el('span', 'muted', '—'));
   tr.appendChild(actorTd);
 
   const actionTd = document.createElement('td');
-  actionTd.appendChild(el('code', '', entry.action || '—'));
+  actionTd.appendChild(el('span', '', actionLabel(entry.action)));
   tr.appendChild(actionTd);
 
   const targetTd = document.createElement('td');
   if (entry.target_type || entry.target_id) {
-    targetTd.appendChild(el('span', '', entry.target_type || ''));
+    targetTd.appendChild(el('span', '', label('target', entry.target_type, '')));
     if (entry.target_type && entry.target_id) targetTd.appendChild(document.createTextNode(' '));
     if (entry.target_id) targetTd.appendChild(el('code', 'id-tag', entry.target_id));
   } else {
@@ -185,6 +193,16 @@ function auditRow(entry) {
 }
 
 export function wire() {
+  const actions = document.getElementById('audit-action-input');
+  if (actions) {
+    for (const action of ACTIONS) {
+      const option = el('option');
+      option.value = action;
+      option.setAttribute('data-i18n', `label.action.${action}`);
+      actions.appendChild(option);
+    }
+  }
+
   const refresh = document.getElementById('refresh-audit-btn');
   if (refresh) refresh.addEventListener('click', loadAudit);
 

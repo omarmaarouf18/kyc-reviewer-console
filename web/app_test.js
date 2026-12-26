@@ -118,7 +118,7 @@ test('retrieveUserDocs validates mandatory reason before calling API', async () 
 
   await env.ctx.retrieveUserDocs({ id: 'u1' }, '   ');
   assert.equal(apiCalls, 0);
-  assert.match(env.doc.getElementById('user-docs-reason-error').textContent, /mandatory/i);
+  assert.match(env.doc.getElementById('user-docs-reason-error').textContent, /reason is required|السبب مطلوب/i);
 
   await env.ctx.retrieveUserDocs({ id: 'u1' }, 'x'.repeat(1001));
   assert.equal(apiCalls, 0);

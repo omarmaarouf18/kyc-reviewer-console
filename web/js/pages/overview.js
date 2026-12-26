@@ -15,7 +15,7 @@ addTranslations('overview', {
     pendingKyc: 'مراجعات KYB/KYE بانتظار المراجعة',
     pendingSubs: 'اشتراكات بانتظار الدفع',
     openTickets: 'تذاكر مفتوحة',
-    assignedTickets: 'تذاكر معيَّنة لمندوب',
+    assignedTickets: 'تذاكر مع موظف',
     gpsDisputes: 'نزاعات GPS',
     stuckCod: 'مهام COD عالقة',
     newAccountsToday: 'حسابات جديدة اليوم',
@@ -23,6 +23,7 @@ addTranslations('overview', {
     suspendedAccounts: 'حسابات موقوفة',
     unavailable: 'غير متاح',
     loading: 'جارٍ التحميل…',
+    empty: 'مفيش أرقام دلوقتي.',
     error: 'فشل تحميل النظرة العامة: {error}',
     jobGroups: 'مهام اليوم حسب الحالة',
     jobsPendingDispatch: 'بانتظار توزيع مندوب',
@@ -44,6 +45,7 @@ addTranslations('overview', {
     suspendedAccounts: 'Suspended accounts',
     unavailable: 'unavailable',
     loading: 'Loading…',
+    empty: 'No figures yet.',
     error: 'Failed to load overview: {error}',
     jobGroups: "Today's jobs by status",
     jobsPendingDispatch: 'Pending dispatch',
@@ -123,7 +125,7 @@ export async function loadOverview() {
   // A non-object payload (defensive against proxy drift) renders as empty
   // state instead of crashing the page.
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
-    const p = el('p', 'empty-state', 'No overview data.');
+    const p = el('p', 'empty-state', t('overview.empty'));
     grid.appendChild(p);
     return;
   }
