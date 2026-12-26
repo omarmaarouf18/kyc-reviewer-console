@@ -28,7 +28,7 @@ addTranslations('label', {
     subStatus: { heading_to_pickup: 'رايح يستلم', picked_up: 'استلم الطلب' },
     payment: { cod: 'كاش عند الاستلام', wallet: 'محفظة' },
     source: { 'auth-service': 'الحسابات', 'user-service': 'المهام والاشتراكات', 'chat-service': 'التذاكر', 'notification-service': 'الإشعارات', 'api-gateway': 'الإصدارات' },
-    target: { job: 'مهمة', service: 'خدمة', subscription: 'اشتراك', payout: 'طلب صرف', ticket: 'تذكرة', notification_send: 'إشعار', version_policy: 'سياسة الإصدارات', user: 'حساب', document: 'مستند', reviewer: 'موظف' },
+    target: { job: 'مهمة', service: 'خدمة', subscription: 'اشتراك', payout: 'طلب صرف', ticket: 'تذكرة', notification_send: 'إشعار', version_policy: 'سياسة الإصدارات', user: 'حساب', document: 'مستند', reviewer: 'موظف', approval: 'طلب موافقة' },
     action: {
       'job.search': 'بحث في المهام',
       'job.view': 'فتح مهمة',
@@ -57,6 +57,10 @@ addTranslations('label', {
       'team.role_change': 'تغيير مستوى موظف',
       'team.stop': 'إيقاف موظف',
       'team.token_renew': 'تجديد رمز موظف',
+      'approval.request': 'طلب موافقة',
+      'approval.approve': 'الموافقة على طلب',
+      'approval.reject': 'رفض طلب',
+      'approval.cancel': 'سحب طلب',
     },
   },
   en: {
@@ -83,7 +87,7 @@ addTranslations('label', {
     subStatus: { heading_to_pickup: 'Heading to pickup', picked_up: 'Picked up' },
     payment: { cod: 'Cash on delivery', wallet: 'Wallet' },
     source: { 'auth-service': 'Accounts', 'user-service': 'Jobs and subscriptions', 'chat-service': 'Tickets', 'notification-service': 'Notifications', 'api-gateway': 'Versions' },
-    target: { job: 'Job', service: 'Service', subscription: 'Subscription', payout: 'Payout', ticket: 'Ticket', notification_send: 'Notification', version_policy: 'Version policy', user: 'Account', document: 'Document', reviewer: 'Staff member' },
+    target: { job: 'Job', service: 'Service', subscription: 'Subscription', payout: 'Payout', ticket: 'Ticket', notification_send: 'Notification', version_policy: 'Version policy', user: 'Account', document: 'Document', reviewer: 'Staff member', approval: 'Approval request' },
     action: {
       'job.search': 'Searched jobs',
       'job.view': 'Opened a job',
@@ -112,6 +116,10 @@ addTranslations('label', {
       'team.role_change': 'Changed a staff level',
       'team.stop': 'Stopped a staff member',
       'team.token_renew': 'Renewed a staff token',
+      'approval.request': 'Asked for approval',
+      'approval.approve': 'Approved a request',
+      'approval.reject': 'Rejected a request',
+      'approval.cancel': 'Withdrew a request',
     },
   },
 });
@@ -125,7 +133,7 @@ const KINDS = {
   subStatus: ['heading_to_pickup', 'picked_up'],
   payment: ['cod', 'wallet'],
   source: ['auth-service', 'user-service', 'chat-service', 'notification-service', 'api-gateway'],
-  target: ['job', 'service', 'subscription', 'payout', 'ticket', 'notification_send', 'version_policy', 'user', 'document', 'reviewer'],
+  target: ['job', 'service', 'subscription', 'payout', 'ticket', 'notification_send', 'version_policy', 'user', 'document', 'reviewer', 'approval'],
 };
 
 // label names an API value in the console language. A value that the console
@@ -164,6 +172,10 @@ export const ACTIONS = [
   'team.role_change',
   'team.stop',
   'team.token_renew',
+  'approval.request',
+  'approval.approve',
+  'approval.reject',
+  'approval.cancel',
 ];
 
 // actionLabel names an audit action; an unknown one keeps its own name.

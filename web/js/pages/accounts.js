@@ -6,6 +6,7 @@ import { show, hide, el, detailRow, badge, verificationBadgeClass } from '../cor
 import { formatDate } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
 import { label, verificationLabel } from '../core/labels.js';
+import { askApproval, askText } from '../core/approvals.js';
 import { can } from '../core/roles.js';
 import state from '../core/state.js';
 import { openDialog, closeDialog } from '../core/ui/dialog.js';
@@ -241,13 +242,11 @@ function accountRow(acc) {
   });
   if (can('manager')) actionTd.appendChild(kycDocsBtn);
 
-  if (!can('manager')) {
-    actionTd.appendChild(el('span', 'muted', '—'));
-  } else if (isSuspended) {
+  if (isSuspended) {
     const reactivateBtn = document.createElement('button');
     reactivateBtn.type = 'button';
     reactivateBtn.className = 'btn-sm';
-    reactivateBtn.textContent = t('accounts.reactivateAction');
+    reactivateBtn.textContent = askText(t('accounts.reactivateAction'));
     reactivateBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
       openReactivateDialog(acc);
@@ -257,7 +256,7 @@ function accountRow(acc) {
     const suspendBtn = document.createElement('button');
     suspendBtn.type = 'button';
     suspendBtn.className = 'btn-sm danger';
-    suspendBtn.textContent = t('accounts.suspendAction');
+    suspendBtn.textContent = askText(t('accounts.suspendAction'));
     suspendBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
       openSuspendDialog(acc);
@@ -300,15 +299,15 @@ export function openAccountDrawer(acc) {
   if (actions) {
     actions.textContent = '';
   }
-  // KYC documents, suspending and reactivating need the manager level.
-  if (actions && can('manager')) {
+  // KYC documents need the manager level; support asks for the rest.
+  if (actions) {
     const docsBtn = el('button', 'btn-sm secondary', t('accounts.drawer.kycDocs'));
     docsBtn.type = 'button';
     docsBtn.addEventListener('click', () => openUserDocsDialog(acc));
-    actions.appendChild(docsBtn);
+    if (can('manager')) actions.appendChild(docsBtn);
 
     const suspended = acc.account_status === 'suspended' || !acc.is_active;
-    const actionBtn = el('button', suspended ? 'btn-sm' : 'btn-sm danger', suspended ? t('accounts.drawer.reactivate') : t('accounts.drawer.suspend'));
+    const actionBtn = el('button', suspended ? 'btn-sm' : 'btn-sm danger', askText(suspended ? t('accounts.drawer.reactivate') : t('accounts.drawer.suspend')));
     actionBtn.type = 'button';
     actionBtn.addEventListener('click', () => {
       if (suspended) openReactivateDialog(acc);
@@ -338,6 +337,7 @@ function targetText(acc) {
 }
 
 export function openSuspendDialog(acc) {
+  if (!can('manager')) return askApproval({ action: 'account.suspend', targetId: acc.id });
   state.targetAccount = acc;
   document.getElementById('suspend-target').textContent =
     targetText(acc);
@@ -391,6 +391,7 @@ export async function submitSuspend() {
 }
 
 export function openReactivateDialog(acc) {
+  if (!can('manager')) return askApproval({ action: 'account.reactivate', targetId: acc.id });
   state.targetAccount = acc;
   document.getElementById('reactivate-target').textContent =
     targetText(acc);

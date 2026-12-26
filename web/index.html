@@ -40,6 +40,9 @@
         <button id="tab-overview-btn" class="nav-item active" type="button">
           <span data-i18n="nav.overview">نظرة عامة</span>
         </button>
+        <button id="tab-approvals-btn" class="nav-item" type="button">
+          <span data-i18n="nav.approvals">طلبات الموافقة</span><span id="approvals-badge" class="pill">0</span>
+        </button>
         <button id="tab-queue-btn" data-min-role="manager" class="nav-item" type="button">
           <span data-i18n="nav.queue">قيد المراجعة</span><span id="queue-badge" class="pill">0</span>
         </button>
@@ -619,6 +622,46 @@
       <menu class="page-actions">
         <button id="versions-update-btn" type="button" data-i18n="versions.update">تحديث سياسة الإصدارات</button>
       </menu>
+    </section>
+
+    <!-- Approval requests (ADMIN_API § 15) -->
+    <section id="approvals-section" hidden>
+      <header>
+        <h2 data-i18n="approvals.title">طلبات الموافقة</h2>
+        <button id="refresh-approvals-btn" type="button" class="secondary" data-i18n="approvals.refresh">تحديث</button>
+      </header>
+      <p class="muted" data-i18n="approvals.intro"></p>
+      <div class="toolbar">
+        <select id="approvals-status-filter" data-i18n-title="approvals.filter">
+          <option value="pending" selected data-i18n="approvals.status.pending"></option>
+          <option value="approved" data-i18n="approvals.status.approved"></option>
+          <option value="rejected" data-i18n="approvals.status.rejected"></option>
+          <option value="cancelled" data-i18n="approvals.status.cancelled"></option>
+          <option value="expired" data-i18n="approvals.status.expired"></option>
+          <option value="" data-i18n="approvals.all"></option>
+        </select>
+      </div>
+      <p id="approvals-error" class="error banner" hidden></p>
+      <table id="approvals-table">
+        <thead>
+          <tr>
+            <th data-i18n="approvals.col.request">الطلب</th>
+            <th data-i18n="approvals.col.by">طلبه</th>
+            <th data-i18n="approvals.col.reason">السبب</th>
+            <th data-i18n="approvals.col.status">الحالة</th>
+            <th data-i18n="approvals.col.action">إجراء</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <div class="pagination-bar">
+        <span id="approvals-count" class="muted"></span>
+        <div class="pagination-controls">
+          <button id="approvals-prev-btn" type="button" class="secondary" disabled data-i18n="label.prev">السابق</button>
+          <span id="approvals-page-info"></span>
+          <button id="approvals-next-btn" type="button" class="secondary" disabled data-i18n="label.next">التالي</button>
+        </div>
+      </div>
     </section>
 
     <!-- Console team (ADMIN_API § 14) -->

@@ -1062,6 +1062,11 @@ dialog .field-group p { margin: -0.4rem 0 0.75rem; }
 @media (max-width: 40rem) {
   th:nth-child(3), td:nth-child(3),
   th:nth-child(5), td:nth-child(5) { display: none; }
+  /* Answering a request needs every column, so each one becomes a card. */
+  #approvals-table thead { display: none; }
+  #approvals-table :is(tbody, tr, td:nth-child(n)) { display: block; }
+  #approvals-table td { border: 0; padding-block: 0.25rem; }
+  #approvals-table tr { border-bottom: 1px solid var(--border); padding-block: 0.5rem; }
 }
 
 /* Narrow screens: the sidebar becomes a horizontal scrollable strip. */

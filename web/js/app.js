@@ -16,6 +16,7 @@ export * from './pages/audit.js';
 export * from './pages/versions.js';
 export * from './pages/notifications.js';
 export * from './pages/team.js';
+export * from './pages/approvals.js';
 
 export * from './core/dom.js';
 export * from './core/format.js';

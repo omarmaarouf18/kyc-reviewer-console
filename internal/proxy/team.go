@@ -20,6 +20,8 @@ type teamRequest struct {
 	Role      string `json:"role,omitempty"`
 	Reason    string `json:"reason"`
 	ConfirmID string `json:"confirm_id,omitempty"`
+	// ApprovalID is the other admin's request that this change approves.
+	ApprovalID string `json:"approval_id,omitempty"`
 }
 
 // Team proxies GET /admin/team (the staff list) and POST /admin/team (add a

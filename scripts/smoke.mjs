@@ -90,6 +90,7 @@ const STUB_ROUTES = {
     updated_at: '2026-10-30T08:00:00Z',
   },
   '/admin/notifications/sends': { sends: [], total: 0, page: 1, limit: 20 },
+  '/admin/approvals': { approvals: [], total: 0, page: 1, limit: 20 },
   '/admin/team': { team: [{ id: 'rev-smoke-1', name: 'Smoke Reviewer', role: 'admin', access: 'active', created_at: '2026-01-05T10:00:00Z' }], total: 1 },
 };
 
@@ -381,7 +382,7 @@ async function main() {
     })()`);
 
     check('the app view is shown after the session bootstrap', shell.appVisible === true && shell.loginHidden === true);
-    check('the sidebar lists every page', shell.navItems === 13, `got ${shell.navItems}`);
+    check('the sidebar lists every page', shell.navItems === 14, `got ${shell.navItems}`);
     check('the default page is the overview', shell.overviewVisible === true);
     check('the overview renders its counters', shell.cards >= 9, `got ${shell.cards} cards`);
     check('Arabic is the default language (RTL)', shell.lang === 'ar' && shell.dir === 'rtl', JSON.stringify(shell));
@@ -423,7 +424,7 @@ async function main() {
     await fsp.writeFile(enPath, Buffer.from(enShot.data, 'base64'));
 
     // --- every page renders ------------------------------------------------
-    const routes = ['queue', 'accounts', 'jobs', 'reconciliation', 'subscriptions', 'services', 'tickets', 'payouts', 'audit', 'versions', 'notifications', 'team'];
+    const routes = ['queue', 'accounts', 'jobs', 'reconciliation', 'subscriptions', 'services', 'tickets', 'payouts', 'audit', 'versions', 'notifications', 'team', 'approvals'];
     for (const route of routes) {
       const rendered = await evaluate(cdp, sessionId, `(async () => {
         location.hash = '#/${route}';

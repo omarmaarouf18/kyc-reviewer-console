@@ -8,6 +8,7 @@
 import { api, isUnauthorized, readError } from '../core/api.js';
 import { show, hide, el, badge } from '../core/dom.js';
 import { addTranslations, t } from '../core/i18n.js';
+import { askApproval, askText } from '../core/approvals.js';
 import { can } from '../core/roles.js';
 import state from '../core/state.js';
 import { openDialog, closeDialog } from '../core/ui/dialog.js';
@@ -100,9 +101,9 @@ addTranslations('services', {
 
 // The three moderation actions share one dialog.
 const ACTIONS = {
-  hide: { title: 'services.action.hideTitle', endpoint: (id) => `/api/services/${encodeURIComponent(id)}/hide` },
-  unhide: { title: 'services.action.unhideTitle', endpoint: (id) => `/api/services/${encodeURIComponent(id)}/unhide` },
-  photo: { title: 'services.action.photoTitle', endpoint: (id) => `/api/services/${encodeURIComponent(id)}/photo/remove` },
+  hide: { title: 'services.action.hideTitle', audit: 'service.hide', endpoint: (id) => `/api/services/${encodeURIComponent(id)}/hide` },
+  unhide: { title: 'services.action.unhideTitle', audit: 'service.unhide', endpoint: (id) => `/api/services/${encodeURIComponent(id)}/unhide` },
+  photo: { title: 'services.action.photoTitle', audit: 'service.photo_remove', endpoint: (id) => `/api/services/${encodeURIComponent(id)}/photo/remove` },
 };
 
 export async function loadServices() {
@@ -206,15 +207,15 @@ function serviceRow(service) {
   const toggleBtn = document.createElement('button');
   toggleBtn.type = 'button';
   toggleBtn.className = service.is_hidden ? 'btn-sm' : 'btn-sm danger';
-  toggleBtn.textContent = service.is_hidden ? t('services.unhide') : t('services.hide');
+  toggleBtn.textContent = askText(service.is_hidden ? t('services.unhide') : t('services.hide'));
   toggleBtn.addEventListener('click', () => openServiceAction(service, service.is_hidden ? 'unhide' : 'hide'));
-  if (can('manager')) actionTd.appendChild(toggleBtn);
+  actionTd.appendChild(toggleBtn);
 
-  if (can('manager') && service.photo_url) {
+  if (service.photo_url) {
     const photoBtn = document.createElement('button');
     photoBtn.type = 'button';
     photoBtn.className = 'btn-sm danger';
-    photoBtn.textContent = t('services.removePhoto');
+    photoBtn.textContent = askText(t('services.removePhoto'));
     photoBtn.addEventListener('click', () => openServiceAction(service, 'photo'));
     actionTd.appendChild(photoBtn);
   }
@@ -227,6 +228,10 @@ function serviceRow(service) {
 export function openServiceAction(service, action) {
   const config = ACTIONS[action];
   if (!config || !service) return;
+  if (!can('manager')) {
+    askApproval({ action: config.audit, targetId: service.id });
+    return;
+  }
   state.servicesState.actionTarget = service;
   state.servicesState.actionKind = action;
 

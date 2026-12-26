@@ -27,14 +27,16 @@ import * as audit from './pages/audit.js';
 import * as versions from './pages/versions.js';
 import * as notifications from './pages/notifications.js';
 import * as team from './pages/team.js';
+import * as approvals from './pages/approvals.js';
 
-const pages = { overview, kyc, accounts, jobs, services, kycdocs, disputes, subscriptions, tickets, payouts, audit, versions, notifications, team };
+const pages = { overview, kyc, accounts, jobs, services, kycdocs, disputes, subscriptions, tickets, payouts, audit, versions, notifications, team, approvals };
 
 // Tab definitions mirror the old switchTab(): one visible section at a time
 // plus a data load per activation. minRole is the lowest staff level that may
 // open the page (its nav button carries the same level in data-min-role).
 const tabs = {
   overview: { section: 'overview-section', btn: 'tab-overview-btn', load: () => overview.loadOverview() },
+  approvals: { section: 'approvals-section', btn: 'tab-approvals-btn', load: () => approvals.loadApprovals() },
   queue: { section: 'queue-section', btn: 'tab-queue-btn', minRole: 'manager', load: () => kyc.loadQueue() },
   accounts: { section: 'accounts-section', btn: 'tab-accounts-btn', load: () => accounts.loadAccounts() },
   jobs: { section: 'jobs-section', btn: 'tab-jobs-btn', load: () => jobs.loadJobs() },
@@ -68,6 +70,7 @@ function addShellTranslations() {
       versions: 'إصدارات التطبيق',
       notifications: 'الإشعارات',
       team: 'فريق الكونسول',
+      approvals: 'طلبات الموافقة',
     },
     en: {
       overview: 'Overview',
@@ -83,6 +86,7 @@ function addShellTranslations() {
       versions: 'App versions',
       notifications: 'Notifications',
       team: 'Console team',
+      approvals: 'Approval requests',
     },
   });
   i18n.addTranslations('shell', {
@@ -256,6 +260,7 @@ async function onLoginSubmit(e) {
     // runs directly (tests / same hash).
     router.navigate('overview');
     tickets.refreshBadgeCounts();
+    approvals.refreshApprovalsBadge();
   } catch (err) {
     sessionStorage.clear();
     const el = document.getElementById('login-error');
@@ -300,6 +305,7 @@ export async function bootstrapSession() {
     if (!sessionStorage.getItem(tokenKey)) return;
     router.render();
     tickets.refreshBadgeCounts();
+    approvals.refreshApprovalsBadge();
   }
 }
 
@@ -313,5 +319,5 @@ export function boot() {
   bootstrapSession();
 }
 
-export { overview, kyc, accounts, jobs, services, kycdocs, disputes, subscriptions, tickets, payouts, audit, versions, notifications, team, tabs };
+export { overview, kyc, accounts, jobs, services, kycdocs, disputes, subscriptions, tickets, payouts, audit, versions, notifications, team, approvals, tabs };
 export { openDialog };

@@ -14,6 +14,7 @@ import { api, isUnauthorized, readError } from '../core/api.js';
 import { show, hide, el, badge } from '../core/dom.js';
 import { formatDateTime } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
+import { waitsForSecondAdmin } from '../core/approvals.js';
 import state from '../core/state.js';
 import { tableController, changePage } from '../core/ui/table.js';
 import { openDialog, closeDialog } from '../core/ui/dialog.js';
@@ -529,6 +530,10 @@ export async function sendNotification() {
       body: JSON.stringify(body),
     });
 
+    if (await waitsForSecondAdmin(res)) {
+      showSendResult(t('ask.secondAdmin'));
+      return;
+    }
     if (!res.ok) {
       let payload = {};
       try {

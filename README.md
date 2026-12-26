@@ -176,6 +176,11 @@ Deploy the container on the same compose network (`saas-net`) so downstream serv
    - A new token is shown once, in a dialog that is removed when it closes or the session ends. Renewing your own token keeps the page signed in with the new one.
    - Everyone sees a banner in the last 14 days of their token, and an expired or stopped token says so on the sign-in page.
 
+13. **Approval Requests** (`/api/approvals`, `/api/approvals/{id}/approve`, `/api/approvals/{id}/reject`, `/api/approvals/{id}/cancel` → auth-service):
+   - Support sees the management actions as "Ask:" buttons, which send a request with a reason. Support follows and withdraws its own requests here.
+   - A manager who approves does the action with their own token through its usual endpoint, and the request is then marked approved. Nobody answers their own request.
+   - A notification to everyone, a forced app version and giving admin access wait for a second admin once the team has two. The second admin sees the exact text or version and carries it out.
+
 ## CI/CD
 
 - `.github/workflows/ci.yml` — gofmt, build, vet, unit tests, web tests (`node --test web/*_test.js`), and gosec on every push/PR.

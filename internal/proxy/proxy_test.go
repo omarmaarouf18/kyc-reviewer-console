@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -1682,6 +1683,8 @@ func TestReasonedActions_ValidateAndForward(t *testing.T) {
 			func(p *ReviewerProxy) http.HandlerFunc { return p.TeamToken }},
 		{"transfer ticket", "", "/api/tickets/transfer", `{"ticket_id":"tkt-1","assignee_id":"rana","reason":"%s"}`, "/admin/tickets/transfer",
 			func(p *ReviewerProxy) http.HandlerFunc { return p.TransferTicket }},
+		{"ask for approval", "", "/api/approvals", `{"action":"job.cancel","target_id":"job-1","params":{"a":1},"reason":"%s"}`, "/admin/approvals",
+			func(p *ReviewerProxy) http.HandlerFunc { return p.Approvals }},
 	} {
 		for reason, want := range map[string]int{"": 400, "  ": 400, long + "س": 400, long: 200} {
 			stub := &upstreamStub{t: t, statusCode: http.StatusOK, responseBytes: []byte(`{}`)}
@@ -1703,6 +1706,44 @@ func TestReasonedActions_ValidateAndForward(t *testing.T) {
 			if want == 400 && stub.gotPath != "" {
 				t.Errorf("%s: an invalid request reached the service", tc.name)
 			}
+		}
+	}
+}
+
+// Decisions reach auth-service with their note, and a team change with the id
+// of the request it approves.
+func TestApprovals_Forwarding(t *testing.T) {
+	for _, tc := range []struct {
+		name, method, id, target, body, wantPath string
+		wantBody                                 map[string]any
+		handler                                  func(*ReviewerProxy) http.HandlerFunc
+	}{
+		{"list", http.MethodGet, "", "/api/approvals?status=pending", "", "/admin/approvals", nil,
+			func(p *ReviewerProxy) http.HandlerFunc { return p.Approvals }},
+		{"approve", http.MethodPost, "apr-1", "/api/approvals/apr-1/approve", `{"note":"","x":1}`, "/admin/approvals/apr-1/approve", map[string]any{"note": ""},
+			func(p *ReviewerProxy) http.HandlerFunc { return p.ApproveRequest }},
+		{"reject", http.MethodPost, "apr-1", "/api/approvals/apr-1/reject", `{"note":"no"}`, "/admin/approvals/apr-1/reject", map[string]any{"note": "no"},
+			func(p *ReviewerProxy) http.HandlerFunc { return p.RejectRequest }},
+		{"cancel", http.MethodPost, "apr-1", "/api/approvals/apr-1/cancel", `{}`, "/admin/approvals/apr-1/cancel", map[string]any{"note": ""},
+			func(p *ReviewerProxy) http.HandlerFunc { return p.CancelRequest }},
+		{"team with an approval", http.MethodPost, "rana", "/api/team/rana/role", `{"role":"admin","reason":"r","confirm_id":"rana","approval_id":"apr-1"}`, "/admin/team/rana/role",
+			map[string]any{"role": "admin", "reason": "r", "confirm_id": "rana", "approval_id": "apr-1"},
+			func(p *ReviewerProxy) http.HandlerFunc { return p.TeamRole }},
+	} {
+		stub := &upstreamStub{t: t, statusCode: http.StatusOK, responseBytes: []byte(`{}`)}
+		upstream := httptest.NewServer(http.HandlerFunc(stub.handler))
+		p := NewWithServices("secret-internal-token", upstream.URL, upstream.URL, upstream.URL, upstream.Client())
+		req := httptest.NewRequest(tc.method, tc.target, strings.NewReader(tc.body))
+		req.Header.Set("X-Reviewer-Token", "tok")
+		req.SetPathValue("id", tc.id)
+		rec := httptest.NewRecorder()
+		tc.handler(p)(rec, req)
+		upstream.Close()
+		if rec.Code != http.StatusOK || stub.gotPath != tc.wantPath {
+			t.Errorf("%s: %d, reached %q", tc.name, rec.Code, stub.gotPath)
+		}
+		if tc.wantBody != nil && !reflect.DeepEqual(stub.gotBody, tc.wantBody) {
+			t.Errorf("%s sent %v, want %v", tc.name, stub.gotBody, tc.wantBody)
 		}
 	}
 }

@@ -11,6 +11,7 @@ import { badge, el, show, hide, detailRow } from '../core/dom.js';
 import { num, formatDateTime } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
 import { label } from '../core/labels.js';
+import { askApproval, askText } from '../core/approvals.js';
 import { can } from '../core/roles.js';
 import state from '../core/state.js';
 import { tableController, changePage } from '../core/ui/table.js';
@@ -45,6 +46,7 @@ addTranslations('disputes', {
       markCompleted: '(تحديد كمكتملة)',
       refund: 'استرداد الضمان للعميل',
       markCancelled: '(تحديد ملغاة)',
+      suggested: 'القرار اللي بتقترحه',
       reason: 'سبب القرار',
       submit: 'تأكيد الحل',
       close: 'إلغاء',
@@ -96,6 +98,7 @@ addTranslations('disputes', {
       markCompleted: '(mark completed)',
       refund: 'Refund escrow to customer',
       markCancelled: '(mark cancelled)',
+      suggested: 'Decision you suggest',
       reason: 'Reason for the decision',
       submit: 'Confirm resolution',
       close: 'Cancel',
@@ -225,16 +228,38 @@ function disputeRow(d) {
   const resolveBtn = document.createElement('button');
   resolveBtn.type = 'button';
   resolveBtn.className = 'btn-sm';
-  resolveBtn.textContent = t('disputes.resolve.title');
+  resolveBtn.textContent = askText(t('disputes.resolve.title'));
   resolveBtn.addEventListener('click', () => openResolveDisputeDialog(d));
-  if (can('manager')) actionTd.appendChild(resolveBtn);
+  actionTd.appendChild(resolveBtn);
   tr.appendChild(actionTd);
 
   return tr;
 }
 
+// askForDecision sends support's request with the decision they suggest.
+function askForDecision(dispute) {
+  const select = document.createElement('select');
+  select.id = 'ask-dispute-decision';
+  for (const [value, key] of [['release_to_employee', 'release'], ['refund_to_customer', 'refund']]) {
+    const option = el('option', '', t(`disputes.resolve.${key}`));
+    option.value = value;
+    select.appendChild(option);
+  }
+  select.value = 'release_to_employee';
+  const extra = el('div', 'field-group');
+  const decisionLabel = el('label', '', t('disputes.resolve.suggested'));
+  decisionLabel.setAttribute('for', select.id);
+  extra.appendChild(decisionLabel);
+  extra.appendChild(select);
+  askApproval({ action: 'reconciliation.resolve', targetId: dispute.id, extra, params: () => ({ decision: select.value }) });
+}
+
 export function openResolveDisputeDialog(dispute) {
   if (!dispute) return;
+  if (!can('manager')) {
+    askForDecision(dispute);
+    return;
+  }
   state.targetDispute = dispute;
   const target = document.getElementById('resolve-dispute-target');
   if (target) target.textContent = t('disputes.resolve.target', { id: dispute.id });
