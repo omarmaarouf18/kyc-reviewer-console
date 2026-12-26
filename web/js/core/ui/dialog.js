@@ -21,7 +21,8 @@ export function closeDialog(id) {
 //
 // options: { id, title, description, danger, warning, submitLabel,
 //            reasonRequired, reasonLabel, requiredText, cancelLabel, reason,
-//            onConfirm }
+//            extra, onConfirm }
+// extra is a node with further fields, placed above the reason.
 // Returns the open dialog element (already in the DOM).
 export function confirmWithReason(options) {
   let dlg = document.getElementById(options.id);
@@ -33,6 +34,8 @@ export function confirmWithReason(options) {
 
   if (options.description) dlg.appendChild(el('p', 'muted', options.description));
   if (options.warning) dlg.appendChild(el('p', 'warning-callout', options.warning));
+
+  if (options.extra) dlg.appendChild(options.extra);
 
   const reasonLabel = el('label', '', options.reasonLabel || 'Reason Required');
   if (options.reasonRequired !== false) {

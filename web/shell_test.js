@@ -18,7 +18,7 @@ test('every page section sits inside <main>', () => {
   const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
   const main = html.slice(html.indexOf('<main id="console-main">'), html.indexOf('</main>'));
   const pages = [...html.matchAll(/<section id="([a-z]+-section)"/g)].map((m) => m[1]);
-  assert.equal(pages.length, 12);
+  assert.equal(pages.length, 13);
   for (const id of pages) assert.ok(main.includes(`<section id="${id}"`), `${id} is outside <main>`);
 });
 

@@ -168,6 +168,12 @@ Deploy the container on the same compose network (`saas-net`) so downstream serv
    - The send history lists every job with its status and delivery counters; a details dialog shows one job in detail.
    - The service owns the audience lookup, the fan-out and the rate limit (5 sends per reviewer and hour).
 
+12. **Console Team** (`/api/team`, `/api/team/{id}/role`, `/api/team/{id}/stop`, `/api/team/{id}/token` → auth-service, admins only):
+   - Lists who may use the console, at which level, and when their token expires (90 days after it was issued).
+   - Add a member, change a level, stop access at once, or replace a token; every change needs a reason and is audited (`team.*`). Giving someone admin access also asks to type their id.
+   - A new token is shown once, in a dialog that is removed when it closes or the session ends. Renewing your own token keeps the page signed in with the new one.
+   - Everyone sees a banner in the last 14 days of their token, and an expired or stopped token says so on the sign-in page.
+
 ## CI/CD
 
 - `.github/workflows/ci.yml` — gofmt, build, vet, unit tests, web tests (`node --test web/*_test.js`), and gosec on every push/PR.

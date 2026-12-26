@@ -1672,11 +1672,19 @@ func TestReasonedActions_ValidateAndForward(t *testing.T) {
 			func(p *ReviewerProxy) http.HandlerFunc { return p.RevealPayoutAccount }},
 		{"activate", "", "/api/subscriptions/activate", `{"tenant_id":"t1","reason":"%s"}`, "/admin/subscriptions/activate",
 			func(p *ReviewerProxy) http.HandlerFunc { return p.ActivateSubscription }},
+		{"add member", "", "/api/team", `{"id":"rana","name":"Rana","role":"support","reason":"%s"}`, "/admin/team",
+			func(p *ReviewerProxy) http.HandlerFunc { return p.Team }},
+		{"change level", "rana", "/api/team/rana/role", `{"role":"manager","reason":"%s"}`, "/admin/team/rana/role",
+			func(p *ReviewerProxy) http.HandlerFunc { return p.TeamRole }},
+		{"stop member", "rana", "/api/team/rana/stop", `{"reason":"%s"}`, "/admin/team/rana/stop",
+			func(p *ReviewerProxy) http.HandlerFunc { return p.TeamStop }},
+		{"renew token", "rana", "/api/team/rana/token", `{"reason":"%s"}`, "/admin/team/rana/token",
+			func(p *ReviewerProxy) http.HandlerFunc { return p.TeamToken }},
 	} {
 		for reason, want := range map[string]int{"": 400, "  ": 400, long + "س": 400, long: 200} {
 			stub := &upstreamStub{t: t, statusCode: http.StatusOK, responseBytes: []byte(`{}`)}
 			upstream := httptest.NewServer(http.HandlerFunc(stub.handler))
-			p := NewWithServices("secret-internal-token", "https://auth-service", upstream.URL, "https://chat-service", upstream.Client())
+			p := NewWithServices("secret-internal-token", upstream.URL, upstream.URL, "https://chat-service", upstream.Client())
 			req := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(strings.Replace(tc.body, "%s", reason, 1)))
 			req.Header.Set("X-Reviewer-Token", "tok")
 			req.SetPathValue("id", tc.id)

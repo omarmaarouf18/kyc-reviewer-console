@@ -1,4 +1,15 @@
-// Formatting helpers: number coercion, casing and byte sizes.
+// Formatting helpers: number coercion, casing, byte sizes and dates.
+
+import { getLanguage } from './i18n.js';
+
+// formatDate writes a date in the console language, with Latin digits as in
+// the rest of the console: "25 ديسمبر 2026" or "25 December 2026".
+export function formatDate(value) {
+  const d = new Date(value || NaN);
+  if (Number.isNaN(d.getTime())) return '—';
+  const locale = getLanguage() === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB';
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric' }).format(d);
+}
 
 export function num(v) {
   const n = Number(v);

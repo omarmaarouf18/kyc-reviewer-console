@@ -6,6 +6,7 @@ import { api, tokenKey } from './core/api.js';
 import state from './core/state.js';
 import * as router from './core/router.js';
 import * as i18n from './core/i18n.js';
+import { formatDate } from './core/format.js';
 import * as theme from './core/theme.js';
 import { logout, markActivity, checkIdle, startIdleWatch, wireActivityListeners } from './core/session.js';
 import { openDialog } from './core/ui/dialog.js';
@@ -25,8 +26,9 @@ import * as payouts from './pages/payouts.js';
 import * as audit from './pages/audit.js';
 import * as versions from './pages/versions.js';
 import * as notifications from './pages/notifications.js';
+import * as team from './pages/team.js';
 
-const pages = { overview, kyc, accounts, jobs, services, kycdocs, disputes, subscriptions, tickets, payouts, audit, versions, notifications };
+const pages = { overview, kyc, accounts, jobs, services, kycdocs, disputes, subscriptions, tickets, payouts, audit, versions, notifications, team };
 
 // Tab definitions mirror the old switchTab(): one visible section at a time
 // plus a data load per activation. minRole is the lowest staff level that may
@@ -44,6 +46,7 @@ const tabs = {
   audit: { section: 'audit-section', btn: 'tab-audit-btn', load: () => audit.loadAudit() },
   versions: { section: 'versions-section', btn: 'tab-versions-btn', minRole: 'admin', load: () => versions.loadVersions() },
   notifications: { section: 'notifications-section', btn: 'tab-notifications-btn', minRole: 'manager', load: () => notifications.loadNotifications() },
+  team: { section: 'team-section', btn: 'tab-team-btn', minRole: 'admin', load: () => team.loadTeam() },
 };
 
 // Shell strings (nav, header, login area). Page modules add their own areas
@@ -64,6 +67,7 @@ function addShellTranslations() {
       audit: 'سجل التدقيق',
       versions: 'إصدارات التطبيق',
       notifications: 'الإشعارات',
+      team: 'فريق الكونسول',
     },
     en: {
       overview: 'Overview',
@@ -78,6 +82,7 @@ function addShellTranslations() {
       audit: 'Audit log',
       versions: 'App versions',
       notifications: 'Notifications',
+      team: 'Console team',
     },
   });
   i18n.addTranslations('shell', {
@@ -85,12 +90,16 @@ function addShellTranslations() {
       title: 'وحدة مراجعة الهوية',
       tagline: 'الحوكمة والهوية والحسابات',
       signOut: 'تسجيل الخروج',
+      tokenExpiry: 'رمز الدخول بتاعك هينتهي يوم {date}. اطلب من الأدمن يجدده قبلها.',
+      tokenExpiryAdmin: 'رمز الدخول بتاعك هينتهي يوم {date}. جدده من صفحة فريق الكونسول.',
       identityFail: '',
     },
     en: {
       title: 'Reviewer Console',
       tagline: 'Identity & Account Governance',
       signOut: 'Sign out',
+      tokenExpiry: 'Your token expires on {date}. Ask an admin to renew it before then.',
+      tokenExpiryAdmin: 'Your token expires on {date}. Renew it on the Console team page.',
       identityFail: '',
     },
   });
@@ -134,6 +143,20 @@ function refreshReviewerIdentityBox() {
   box.textContent = name && role ? `${name} · ${i18n.t(`api.role.${role}`)}` : name;
 }
 
+const EXPIRY_NOTICE_MS = 14 * 24 * 60 * 60 * 1000;
+
+// refreshTokenExpiry warns in the last two weeks of the reviewer's token.
+function refreshTokenExpiry() {
+  const box = document.getElementById('token-expiry-banner');
+  if (!box) return;
+  const expires = state.currentReviewer && state.currentReviewer.token_expires_at;
+  const left = expires ? new Date(expires).getTime() - Date.now() : Infinity;
+  box.hidden = !(left <= EXPIRY_NOTICE_MS);
+  if (box.hidden) return;
+  const key = reviewerRole() === 'admin' ? 'shell.tokenExpiryAdmin' : 'shell.tokenExpiry';
+  box.textContent = i18n.t(key, { date: formatDate(expires) });
+}
+
 function wireLangToggle(btn) {
   if (!btn) return;
   const label = () => { btn.textContent = i18n.getLanguage() === 'ar' ? 'EN' : 'ع'; };
@@ -143,6 +166,7 @@ function wireLangToggle(btn) {
     label();
     translateShell();
     refreshReviewerIdentityBox();
+    refreshTokenExpiry();
     // The page content is rendered by the page modules (tables, cards,
     // dialogs), so the current route is re-rendered to pick up the new
     // language instead of keeping the old strings until the next click.
@@ -196,6 +220,7 @@ export function wireAll() {
     if (typeof page.wire === 'function') page.wire();
   }
   codBanner.wireCodBanner();
+  team.setOwnTokenRenewed(initReviewerIdentity);
 
   const loginForm = document.getElementById('login-form');
   if (loginForm) loginForm.addEventListener('submit', (e) => onLoginSubmit(e));
@@ -230,7 +255,7 @@ async function onLoginSubmit(e) {
     sessionStorage.clear();
     const el = document.getElementById('login-error');
     el.textContent = err.message === 'unauthorized'
-      ? i18n.t('login.invalidToken')
+      ? err.reason || i18n.t('login.invalidToken')
       : i18n.t('login.signInFailed', { error: err.message });
     el.hidden = false;
   }
@@ -243,6 +268,7 @@ function setReviewer(reviewer) {
   applyRoles();
   notifications.resetAudience();
   refreshReviewerIdentityBox();
+  refreshTokenExpiry();
 }
 
 // initReviewerIdentity fetches the reviewer profile (the chat bubbles, the
@@ -282,5 +308,5 @@ export function boot() {
   bootstrapSession();
 }
 
-export { overview, kyc, accounts, jobs, services, kycdocs, disputes, subscriptions, tickets, payouts, audit, versions, notifications, tabs };
+export { overview, kyc, accounts, jobs, services, kycdocs, disputes, subscriptions, tickets, payouts, audit, versions, notifications, team, tabs };
 export { openDialog };
