@@ -1063,3 +1063,22 @@ dialog .doc-grid { margin-bottom: 0.75rem; }
   text-align: center;
   padding: 1rem;
 }
+
+/* Ids, phones and account numbers keep their own direction inside Arabic
+   text: without this "+20…" reads with the plus at the end. */
+code {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+dialog select {
+  display: block;
+  width: 100%;
+  margin-block: 0.25rem 0.75rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border-input);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}

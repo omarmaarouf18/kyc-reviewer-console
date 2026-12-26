@@ -6,10 +6,11 @@
 //
 // XSS rule: every API value reaches the DOM through textContent only.
 
-import { api, isUnauthorized } from '../core/api.js';
+import { api, isUnauthorized, readError } from '../core/api.js';
 import { badge, el, show, hide, detailRow } from '../core/dom.js';
 import { num, upper } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
+import { can } from '../core/roles.js';
 import state from '../core/state.js';
 import { tableController, changePage } from '../core/ui/table.js';
 import { openDialog, closeDialog } from '../core/ui/dialog.js';
@@ -221,7 +222,7 @@ function disputeRow(d) {
   resolveBtn.className = 'btn-sm';
   resolveBtn.textContent = t('disputes.resolve.title');
   resolveBtn.addEventListener('click', () => openResolveDisputeDialog(d));
-  actionTd.appendChild(resolveBtn);
+  if (can('manager')) actionTd.appendChild(resolveBtn);
   tr.appendChild(actionTd);
 
   return tr;
@@ -297,12 +298,7 @@ export async function submitResolveDispute() {
     });
 
     if (!res.ok) {
-      let msg = `Dispute resolution failed (HTTP ${res.status})`;
-      try {
-        const body = await res.json();
-        if (body.message) msg = body.message;
-        else if (body.error) msg = body.error;
-      } catch { /* keep generic */ }
+      const msg = await readError(res, 'Dispute resolution failed');
       const err = document.getElementById('resolve-dispute-error');
       if (err) {
         err.textContent = msg;

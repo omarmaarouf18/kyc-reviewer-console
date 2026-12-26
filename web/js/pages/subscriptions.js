@@ -6,15 +6,16 @@
 // subscription with its tier, expiry and audit trail.
 //
 // Activation contract (user-service): POST /admin/subscriptions/activate with
-// { tenant_id, subscription_id, duration_days }. The queue item carries the
+// { tenant_id, subscription_id, duration_days, reason }. The queue item carries the
 // subscription id in `subscription_id`.
 //
 // XSS rule: every API value reaches the DOM through textContent only.
 
-import { api, isUnauthorized } from '../core/api.js';
+import { api, isUnauthorized, readError } from '../core/api.js';
 import { badge, el, show, hide } from '../core/dom.js';
 import { upper } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
+import { can } from '../core/roles.js';
 import state from '../core/state.js';
 import { tableController, changePage } from '../core/ui/table.js';
 import { openDialog, closeDialog } from '../core/ui/dialog.js';
@@ -65,8 +66,12 @@ addTranslations('subscriptions', {
     activate: {
       title: 'تفعيل الباقة المدفوعة',
       target: 'التاجر: {tenant} (الحالية: {tier})',
-      info: 'Confirm manual offline payment or bank invoice verification before activation.',
+      info: 'اتأكد إن الدفع وصل (تحويل بنكي أو كاش) قبل التفعيل.',
       duration: 'مدة الباقة',
+      period: { m1: 'شهر (30 يوم)', m3: '3 شهور (90 يوم)', m6: '6 شهور (180 يوم)', y1: 'سنة (365 يوم)' },
+      reason: 'سبب التفعيل',
+      reasonPlaceholder: 'مثلاً: تحويل بنكي وصل يوم كذا برقم كذا',
+      required: 'سبب التفعيل مطلوب.',
       submit: 'تفعيل الباقة',
       close: 'إلغاء',
       failed: 'فشل التفعيل: {error}',
@@ -127,6 +132,10 @@ addTranslations('subscriptions', {
       target: 'Tenant: {tenant} (Current: {tier})',
       info: 'Confirm manual offline payment or bank invoice verification before activation.',
       duration: 'Plan duration',
+      period: { m1: '1 month (30 days)', m3: '3 months (90 days)', m6: '6 months (180 days)', y1: '1 year (365 days)' },
+      reason: 'Activation reason',
+      reasonPlaceholder: 'For example: bank transfer received, with its reference',
+      required: 'A reason is required to activate a subscription.',
       submit: 'Activate plan',
       close: 'Cancel',
       failed: 'Activation failed: {error}',
@@ -378,7 +387,8 @@ function subscriptionRow(s) {
 
   // Action
   const actionTd = document.createElement('td');
-  if (s.tier === 'pending_payment' || s.tier === 'free' || s.tier === 'cancelled') {
+  const manages = can('manager');
+  if (manages && (s.tier === 'pending_payment' || s.tier === 'free' || s.tier === 'cancelled')) {
     const actBtn = document.createElement('button');
     actBtn.type = 'button';
     actBtn.className = 'btn-sm';
@@ -386,7 +396,7 @@ function subscriptionRow(s) {
     actBtn.addEventListener('click', () => openActivateSubDialog(s));
     actionTd.appendChild(actBtn);
   }
-  if (s.tier === 'paid' || s.tier === 'pending_payment') {
+  if (manages && (s.tier === 'paid' || s.tier === 'pending_payment')) {
     const revBtn = document.createElement('button');
     revBtn.type = 'button';
     revBtn.className = 'btn-sm danger';
@@ -412,6 +422,8 @@ export function openActivateSubDialog(sub) {
       tier: (sub.tier || 'free').toUpperCase(),
     });
   }
+  const reason = document.getElementById('activate-sub-reason');
+  if (reason) reason.value = '';
   hide(document.getElementById('activate-sub-error'));
   openDialog('activate-sub-dialog');
 }
@@ -425,6 +437,16 @@ function subscriptionIDOf(sub) {
 export async function submitActivateSub() {
   if (!state.targetSub) return;
   const durationDays = parseInt(document.getElementById('activate-sub-duration').value, 10) || 30;
+  const reasonEl = document.getElementById('activate-sub-reason');
+  const reason = reasonEl ? reasonEl.value.trim() : '';
+  if (!reason) {
+    const err = document.getElementById('activate-sub-error');
+    if (err) {
+      err.textContent = t('subscriptions.activate.required');
+      show(err);
+    }
+    return;
+  }
 
   try {
     const res = await api('/api/subscriptions/activate', {
@@ -434,16 +456,12 @@ export async function submitActivateSub() {
         tenant_id: state.targetSub.tenant_id,
         subscription_id: subscriptionIDOf(state.targetSub),
         duration_days: durationDays,
+        reason,
       }),
     });
 
     if (!res.ok) {
-      let msg = `Activation failed (HTTP ${res.status})`;
-      try {
-        const body = await res.json();
-        if (body.message) msg = body.message;
-        else if (body.error) msg = body.error;
-      } catch { /* keep generic */ }
+      const msg = await readError(res, 'Activation failed');
       const err = document.getElementById('activate-sub-error');
       err.textContent = msg;
       show(err);
@@ -501,12 +519,7 @@ export async function submitRevokeSub() {
     });
 
     if (!res.ok) {
-      let msg = `Revocation failed (HTTP ${res.status})`;
-      try {
-        const body = await res.json();
-        if (body.message) msg = body.message;
-        else if (body.error) msg = body.error;
-      } catch { /* keep generic */ }
+      const msg = await readError(res, 'Revocation failed');
       const err = document.getElementById('revoke-sub-error');
       if (err) {
         err.textContent = msg;

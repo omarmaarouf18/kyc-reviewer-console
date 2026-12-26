@@ -20,7 +20,8 @@ export function closeDialog(id) {
 // callers never hand-write dialog markup.
 //
 // options: { id, title, description, danger, warning, submitLabel,
-//            reasonRequired, reasonLabel, cancelLabel, reason, onConfirm }
+//            reasonRequired, reasonLabel, requiredText, cancelLabel, reason,
+//            onConfirm }
 // Returns the open dialog element (already in the DOM).
 export function confirmWithReason(options) {
   let dlg = document.getElementById(options.id);
@@ -74,7 +75,7 @@ export function confirmWithReason(options) {
       submit.disabled = true;
       submit.textContent = `${busyLabel}…`.replace('……', '…');
       if (options.reasonRequired !== false && !reason) {
-        showError('A reason is required.');
+        showError(options.requiredText || 'A reason is required.');
         return;
       }
       const ok = await options.onConfirm({ reason, dialog: dlg });

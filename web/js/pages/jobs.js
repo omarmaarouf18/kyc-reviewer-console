@@ -5,12 +5,13 @@
 //
 // XSS rule: every API value reaches the DOM through textContent only.
 
-import { api, isUnauthorized } from '../core/api.js';
+import { api, isUnauthorized, readError } from '../core/api.js';
 import { show, hide, el, badge } from '../core/dom.js';
 import { num } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
+import { can } from '../core/roles.js';
 import state from '../core/state.js';
-import { openDialog, closeDialog } from '../core/ui/dialog.js';
+import { openDialog, closeDialog, confirmWithReason } from '../core/ui/dialog.js';
 import { tableController, changePage } from '../core/ui/table.js';
 
 addTranslations('jobs', {
@@ -54,6 +55,7 @@ addTranslations('jobs', {
       history: 'سجل الحالة',
       customer: 'العميل',
       customerPhone: 'هاتف العميل',
+      recipientPhone: 'هاتف المستلم',
       courier: 'المندوب',
       courierPhone: 'هاتف المندوب',
       pickup: 'عنوان الاستلام',
@@ -71,6 +73,17 @@ addTranslations('jobs', {
       notifications: 'الإشعارات الأخيرة',
       viewFailed: 'فشل تحميل تفاصيل المهمة: {error}',
       loadFailed: 'فشل تحميل المهام: {error}',
+    },
+    reveal: {
+      action: 'إظهار الأرقام',
+      title: 'إظهار أرقام المهمة',
+      description: 'هتظهر أرقام العميل والمندوب والمستلم، والسبب هيتسجل باسمك.',
+      reason: 'السبب',
+      placeholder: 'مثلاً: العميل مش بيرد على الشات ومحتاجين نكلمه',
+      required: 'السبب مطلوب.',
+      submit: 'إظهار الأرقام',
+      close: 'إلغاء',
+      failed: 'الأرقام ما ظهرتش',
     },
     cancel: {
       title: 'إلغاء المهمة',
@@ -131,6 +144,7 @@ addTranslations('jobs', {
       history: 'Status history',
       customer: 'Customer',
       customerPhone: 'Customer phone',
+      recipientPhone: 'Recipient phone',
       courier: 'Courier',
       courierPhone: 'Courier phone',
       pickup: 'Pickup address',
@@ -148,6 +162,17 @@ addTranslations('jobs', {
       notifications: 'Recent notifications',
       viewFailed: 'Failed to load job details: {error}',
       loadFailed: 'Failed to load jobs: {error}',
+    },
+    reveal: {
+      action: 'Show phones',
+      title: 'Show the phones of this job',
+      description: 'The customer, courier and recipient phones will be shown. Your reason is recorded.',
+      reason: 'Reason',
+      placeholder: 'For example: the customer does not answer the chat',
+      required: 'A reason is required.',
+      submit: 'Show phones',
+      close: 'Cancel',
+      failed: 'The phones could not be shown',
     },
     cancel: {
       title: 'Cancel job',
@@ -342,7 +367,7 @@ function jobRow(job) {
   viewBtn.addEventListener('click', () => openJobDetail(job.id));
   actionTd.appendChild(viewBtn);
 
-  if (CANCELLABLE.has(job.status)) {
+  if (canCancel(job)) {
     const cancelBtn = document.createElement('button');
     cancelBtn.type = 'button';
     cancelBtn.className = 'btn-sm danger';
@@ -384,27 +409,7 @@ export async function openJobDetail(jobId) {
   const target = document.getElementById('job-detail-target');
   if (target) target.textContent = job.id || jobId;
 
-  const body = document.getElementById('job-detail-body');
-  if (body) {
-    body.textContent = '';
-    body.appendChild(el('div', 'detail-row', ''));
-    body.appendChild(detail('jobs.detail.customer', job.customer_name || '—'));
-    body.appendChild(detail('jobs.detail.customerPhone', job.customer_phone || '—', 'code'));
-    body.appendChild(detail('jobs.detail.courier', job.courier_name || job.courier || '—'));
-    body.appendChild(detail('jobs.detail.courierPhone', job.courier_phone || '—', 'code'));
-    body.appendChild(detail('jobs.detail.pickup', job.pickup_address || job.location?.address || '—'));
-    body.appendChild(detail('jobs.detail.dropoff', job.dropoff_address || job.destination?.address || '—'));
-    body.appendChild(detail('jobs.detail.recipient', job.recipient?.name || '—'));
-    body.appendChild(detail('jobs.detail.package', packageText(job)));
-    const price = jobPrice(job);
-    body.appendChild(detail('jobs.detail.price', price === undefined || price === null ? '—' : `${num(price).toFixed(2)} EGP`));
-    body.appendChild(detail('jobs.detail.payment', job.payment_method || '—'));
-    body.appendChild(detail('jobs.detail.escrow', job.locked_escrow_amount === undefined ? '—' : `${num(job.locked_escrow_amount).toFixed(2)} EGP`));
-    const flags = job.reconciliation || job.reconciliation_flags;
-    body.appendChild(detail('jobs.detail.reconciliation', flags ? JSON.stringify(flags) : '—'));
-    body.appendChild(detail('jobs.detail.created', dateText(job.created_at)));
-    body.appendChild(detail('jobs.detail.updated', dateText(job.updated_at)));
-  }
+  renderJobBody(job);
 
   const history = document.getElementById('job-detail-history');
   if (history) {
@@ -424,11 +429,78 @@ export async function openJobDetail(jobId) {
   }
 
   const cancelBtn = document.getElementById('job-detail-cancel-job');
-  if (cancelBtn) cancelBtn.hidden = !CANCELLABLE.has(job.status);
+  if (cancelBtn) cancelBtn.hidden = !canCancel(job);
   const codBtn = document.getElementById('job-detail-complete-cod');
-  if (codBtn) codBtn.hidden = !canCompleteCod(job);
+  if (codBtn) codBtn.hidden = !(can('manager') && canCompleteCod(job));
+  const revealBtn = document.getElementById('job-detail-reveal-phones');
+  if (revealBtn) {
+    revealBtn.hidden = !job.phones_masked;
+    revealBtn.onclick = () => revealJobPhones(job);
+  }
 
   openDialog('job-detail-dialog');
+}
+
+// renderJobBody fills the label/value rows of the job detail dialog.
+function renderJobBody(job) {
+  const body = document.getElementById('job-detail-body');
+  if (!body) return;
+  body.textContent = '';
+  body.appendChild(el('div', 'detail-row', ''));
+  body.appendChild(detail('jobs.detail.customer', job.customer_name || '—'));
+  body.appendChild(detail('jobs.detail.customerPhone', job.customer_phone || '—', 'code'));
+  body.appendChild(detail('jobs.detail.courier', job.courier_name || job.courier || '—'));
+  body.appendChild(detail('jobs.detail.courierPhone', job.courier_phone || '—', 'code'));
+  body.appendChild(detail('jobs.detail.pickup', job.pickup_address || job.location?.address || '—'));
+  body.appendChild(detail('jobs.detail.dropoff', job.dropoff_address || job.destination?.address || '—'));
+  body.appendChild(detail('jobs.detail.recipient', job.recipient?.name || '—'));
+  if (job.recipient?.phone) body.appendChild(detail('jobs.detail.recipientPhone', job.recipient.phone, 'code'));
+  body.appendChild(detail('jobs.detail.package', packageText(job)));
+  const price = jobPrice(job);
+  body.appendChild(detail('jobs.detail.price', price === undefined || price === null ? '—' : `${num(price).toFixed(2)} EGP`));
+  body.appendChild(detail('jobs.detail.payment', job.payment_method || '—'));
+  body.appendChild(detail('jobs.detail.escrow', job.locked_escrow_amount === undefined ? '—' : `${num(job.locked_escrow_amount).toFixed(2)} EGP`));
+  const flags = job.reconciliation || job.reconciliation_flags;
+  body.appendChild(detail('jobs.detail.reconciliation', flags ? JSON.stringify(flags) : '—'));
+  body.appendChild(detail('jobs.detail.created', dateText(job.created_at)));
+  body.appendChild(detail('jobs.detail.updated', dateText(job.updated_at)));
+}
+
+// canCancel: support cancels only a job no courier has taken yet.
+function canCancel(job) {
+  return CANCELLABLE.has(job.status) && (can('manager') || !(job.employee_id || job.courier));
+}
+
+// revealJobPhones asks for a reason and shows the phones the service masked.
+// The service records who read them and why.
+export function revealJobPhones(job) {
+  return confirmWithReason({
+    id: 'job-reveal-phones-dialog',
+    title: t('jobs.reveal.title'),
+    description: t('jobs.reveal.description'),
+    reasonLabel: t('jobs.reveal.reason'),
+    reasonPlaceholder: t('jobs.reveal.placeholder'),
+    requiredText: t('jobs.reveal.required'),
+    submitLabel: t('jobs.reveal.submit'),
+    cancelLabel: t('jobs.reveal.close'),
+    onConfirm: async ({ reason }) => {
+      const res = await api(`/api/jobs/${encodeURIComponent(job.id)}/reveal-phones`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason }),
+      });
+      if (!res.ok) throw new Error(await readError(res, t('jobs.reveal.failed')));
+      const phones = await res.json();
+      if (state.jobsState.currentId !== job.id) return; // another job was opened meanwhile
+      renderJobBody({
+        ...job,
+        customer_phone: phones.customer_phone,
+        courier_phone: phones.courier_phone,
+        recipient: { ...job.recipient, phone: phones.recipient_phone },
+      });
+      hide(document.getElementById('job-detail-reveal-phones'));
+    },
+  });
 }
 
 // detail builds one label/value row of the job detail card.
@@ -471,12 +543,7 @@ export async function submitJobCancel() {
       body: JSON.stringify({ reason }),
     });
     if (!res.ok) {
-      let msg = `Cancellation failed (HTTP ${res.status})`;
-      try {
-        const body = await res.json();
-        if (body.message) msg = body.message;
-        else if (body.error) msg = body.error;
-      } catch { /* keep generic */ }
+      const msg = await readError(res, 'Cancellation failed');
       const err = document.getElementById('job-cancel-error');
       if (err) {
         err.textContent = msg;
@@ -530,12 +597,7 @@ export async function submitJobCod() {
       body: JSON.stringify({ reason }),
     });
     if (!res.ok) {
-      let msg = `Completion failed (HTTP ${res.status})`;
-      try {
-        const body = await res.json();
-        if (body.message) msg = body.message;
-        else if (body.error) msg = body.error;
-      } catch { /* keep generic */ }
+      const msg = await readError(res, 'Completion failed');
       const err = document.getElementById('job-cod-error');
       if (err) {
         err.textContent = msg;

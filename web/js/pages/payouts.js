@@ -1,13 +1,14 @@
 // Payout requests: tenant payout list with status filter and rejection with
 // a mandatory reason (1-1000 chars).
 
-import { api, isUnauthorized } from '../core/api.js';
+import { api, isUnauthorized, readError } from '../core/api.js';
 import { badge, el, show, hide } from '../core/dom.js';
 import { num, upper } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
+import { reviewerRole } from '../core/roles.js';
 import state from '../core/state.js';
 import { tableController, changePage } from '../core/ui/table.js';
-import { openDialog, closeDialog } from '../core/ui/dialog.js';
+import { openDialog, closeDialog, confirmWithReason } from '../core/ui/dialog.js';
 import { toast } from '../core/ui/toast.js';
 import { refreshBadgeCounts } from './tickets.js';
 
@@ -30,6 +31,16 @@ addTranslations('payouts', {
     },
     reject: 'رفض…',
     rejectedReason: 'السبب: {reason}',
+    reveal: {
+      action: 'إظهار الحساب',
+      title: 'إظهار بيانات حساب الصرف',
+      description: 'هيظهر رقم الحساب كامل، والسبب هيتسجل باسمك.',
+      reason: 'السبب',
+      placeholder: 'مثلاً: تحويل المبلغ للتاجر',
+      required: 'السبب مطلوب.',
+      close: 'إلغاء',
+      failed: 'الحساب ما ظهرش',
+    },
     rejectDialog: {
       title: 'رفض طلب الصرف',
       target: 'طلب {id} • تاجر {tenant} • {amount} EGP',
@@ -60,6 +71,16 @@ addTranslations('payouts', {
     },
     reject: 'Reject…',
     rejectedReason: 'Reason: {reason}',
+    reveal: {
+      action: 'Show account',
+      title: 'Show the payout account',
+      description: 'The full account number will be shown. Your reason is recorded.',
+      reason: 'Reason',
+      placeholder: 'For example: transferring the amount to the tenant',
+      required: 'A reason is required.',
+      close: 'Cancel',
+      failed: 'The account could not be shown',
+    },
     rejectDialog: {
       title: 'Reject payout request',
       target: 'Payout {id} • Tenant {tenant} • {amount} EGP',
@@ -141,6 +162,20 @@ function payoutRow(p) {
   // Method
   const methodTd = document.createElement('td');
   methodTd.textContent = p.payout_method || '—';
+  // Only a masked account is shown: a service that still sends the full
+  // number must not put it on the page.
+  const account = String(p.account_details || '');
+  if (account.startsWith('••••')) {
+    methodTd.appendChild(document.createElement('br'));
+    const accountEl = el('code', 'id-tag', account);
+    methodTd.appendChild(accountEl);
+    if (reviewerRole() === 'admin') {
+      const showBtn = el('button', 'btn-sm secondary', t('payouts.reveal.action'));
+      showBtn.type = 'button';
+      showBtn.addEventListener('click', () => revealPayoutAccount(p, accountEl, showBtn));
+      methodTd.appendChild(showBtn);
+    }
+  }
   tr.appendChild(methodTd);
 
   // Status
@@ -174,6 +209,32 @@ function payoutRow(p) {
   tr.appendChild(actionTd);
 
   return tr;
+}
+
+// revealPayoutAccount asks an admin for a reason and shows the full account
+// of one payout. The service records who read it and why.
+export function revealPayoutAccount(payout, accountEl, showBtn) {
+  return confirmWithReason({
+    id: 'payout-reveal-dialog',
+    title: t('payouts.reveal.title'),
+    description: t('payouts.reveal.description'),
+    reasonLabel: t('payouts.reveal.reason'),
+    reasonPlaceholder: t('payouts.reveal.placeholder'),
+    requiredText: t('payouts.reveal.required'),
+    submitLabel: t('payouts.reveal.action'),
+    cancelLabel: t('payouts.reveal.close'),
+    onConfirm: async ({ reason }) => {
+      const res = await api('/api/payouts/reveal-account', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ payout_id: payout.id, reason }),
+      });
+      if (!res.ok) throw new Error(await readError(res, t('payouts.reveal.failed')));
+      const data = await res.json();
+      accountEl.textContent = data.account_details || '—';
+      hide(showBtn);
+    },
+  });
 }
 
 export function openRejectPayoutDialog(payout) {
@@ -222,8 +283,7 @@ export async function submitRejectPayout() {
       }),
     });
     if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw new Error(data.error || `HTTP ${res.status}`);
+      throw new Error(await readError(res, 'Rejection failed'));
     }
     closeDialog('reject-payout-modal');
     state.activeRejectPayout = null;

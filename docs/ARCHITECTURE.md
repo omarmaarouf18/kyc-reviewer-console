@@ -21,7 +21,8 @@ kyc-reviewer-console (internal proxy on saas-net)
 Internal Microservice (auth-service / user-service / chat-service)
    │
    ├── 1. Validates X-Internal-Token matches internal service secret
-   ├── 2. Queries auth-service GET /auth/reviewer/verify to authenticate reviewer
+   ├── 2. Queries auth-service GET /auth/reviewer/verify to authenticate reviewer (id, name and staff level);
+   │      answers 403 insufficient_role when the level is too low (saas-core ADR-0033)
    ├── 3. Executes atomic Compare-and-Swap (CAS) state transition
    ├── 4. Records structured audit log & ships security event via handlerutil.ShipSecurityEvent
    └── 5. (If applicable) Dispatches asynchronous notification via notification-service POST /notifications/send
@@ -51,7 +52,7 @@ Internal Microservice (auth-service / user-service / chat-service)
 4. **Notification**: `user-service` notifies tenant owner and involved parties via `notification-service`.
 
 ### 2.4 Tab 4: Subscriptions Management (ADR-0023 Module A)
-1. **Console Action**: Reviewer lists subscriptions (`GET /api/subscriptions`), activates paid plan (`POST /api/subscriptions/activate`, `duration_days`), or revokes plan (`POST /api/subscriptions/revoke`, `reason`).
+1. **Console Action**: Reviewer lists subscriptions (`GET /api/subscriptions`), activates paid plan (`POST /api/subscriptions/activate`, `duration_days`, `reason`), or revokes plan (`POST /api/subscriptions/revoke`, `reason`).
 2. **Local Proxy Validation**: Enforces mandatory reason (1–1000 characters) on revocations.
 3. **Upstream Action**: `user-service` executes atomic CAS transition on `subscriptions` collection (`tier: paid` with `expires_at = now + duration`, or `tier: cancelled`), writes `ADMIN_SUBSCRIPTION_ACTIVATED` / `ADMIN_SUBSCRIPTION_REVOKED` audit log.
 

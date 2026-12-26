@@ -648,6 +648,16 @@ export async function openSendDetail(id) {
   }
 }
 
+// resetAudience puts the form on the first audience the reviewer may use
+// (role and everyone need an admin).
+export function resetAudience() {
+  const kindEl = document.getElementById('notif-audience-kind');
+  if (!kindEl) return;
+  const first = [...kindEl.querySelectorAll('option')].find((o) => !o.disabled);
+  if (first) kindEl.value = first.value;
+  updateAudienceFields();
+}
+
 // updateAudienceFields shows only the fields the selected audience kind needs.
 export function updateAudienceFields() {
   const kindEl = document.getElementById('notif-audience-kind');

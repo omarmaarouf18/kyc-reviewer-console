@@ -81,12 +81,19 @@ test('a queue row shows the tenant, requested plan, request date and owner conta
   assert.match(text, /\+201001122334/);
 });
 
-test('activating a queue item posts the queue contract (tenant_id, subscription_id, duration_days)', async () => {
+test('activating a queue item posts the queue contract (tenant_id, subscription_id, duration_days, reason)', async () => {
   const { env, calls } = await subsEnv();
   env.doc.querySelectorAll('#subscriptions-queue-table tbody tr')[0].querySelector('button').click();
   assert.equal(env.doc.getElementById('activate-sub-dialog').open, true);
 
+  // The reason is mandatory: without one nothing is sent.
+  env.doc.getElementById('activate-sub-submit').click();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls.some((c) => c.method === 'POST'), false);
+  assert.match(env.doc.getElementById('activate-sub-error').textContent, /reason is required/i);
+
   env.doc.getElementById('activate-sub-duration').value = '90';
+  env.doc.getElementById('activate-sub-reason').value = 'bank transfer 1234';
   env.doc.getElementById('activate-sub-submit').click();
   await new Promise((resolve) => setImmediate(resolve));
 
@@ -96,6 +103,7 @@ test('activating a queue item posts the queue contract (tenant_id, subscription_
   assert.equal(post.body.tenant_id, 'tenant-cairo-express');
   assert.equal(post.body.subscription_id, 'sub-771');
   assert.equal(post.body.duration_days, 90);
+  assert.equal(post.body.reason, 'bank transfer 1234');
 });
 
 test('the queue uses the subscription_id field, not the queue row id', async () => {
@@ -103,6 +111,7 @@ test('the queue uses the subscription_id field, not the queue row id', async () 
     queue: [{ ...QUEUE_ITEM, id: 'queue-row-1', subscription_id: 'sub-real-9' }],
   });
   env.doc.querySelectorAll('#subscriptions-queue-table tbody tr')[0].querySelector('button').click();
+  env.doc.getElementById('activate-sub-reason').value = 'cash received';
   env.doc.getElementById('activate-sub-submit').click();
   await new Promise((resolve) => setImmediate(resolve));
 

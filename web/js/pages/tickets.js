@@ -1,10 +1,11 @@
 // Support tickets (ADR-0023 Module B): inbox with status queue, live chat via
 // WebSocket subprotocol auth, attachments, resolution with mandatory note.
 
-import { api, isUnauthorized, tokenKey, WS_AUTH_PROTOCOL } from '../core/api.js';
+import { api, isUnauthorized, tokenKey, WS_AUTH_PROTOCOL, readError } from '../core/api.js';
 import { el, show, hide, detailRow } from '../core/dom.js';
 import { upper, formatBytes } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
+import { can, isMe } from '../core/roles.js';
 import state from '../core/state.js';
 import { safeBlobUrl, openDocument } from './kyc.js';
 import { openUserDocsDialog } from './kycdocs.js';
@@ -236,7 +237,7 @@ function ticketRow(ticket) {
     resolveBtn.className = 'btn-sm';
     resolveBtn.textContent = t('tickets.resolveAction');
     resolveBtn.addEventListener('click', () => openResolveTicketDialog(ticket));
-    actionTd.appendChild(resolveBtn);
+    if (canResolve(ticket)) actionTd.appendChild(resolveBtn);
   } else {
     const chatBtn = document.createElement('button');
     chatBtn.type = 'button';
@@ -256,6 +257,11 @@ function ticketRow(ticket) {
   tr.appendChild(actionTd);
 
   return tr;
+}
+
+// canResolve: support resolves only the tickets assigned to them.
+function canResolve(ticket) {
+  return can('manager') || isMe(ticket.assigned_agent_id) || isMe(ticket.assigned_reviewer);
 }
 
 async function acceptTicket(acceptBtn, ticket) {
@@ -330,12 +336,7 @@ export async function submitResolveTicket() {
     });
 
     if (!res.ok) {
-      let msg = `Ticket resolution failed (HTTP ${res.status})`;
-      try {
-        const body = await res.json();
-        if (body.message) msg = body.message;
-        else if (body.error) msg = body.error;
-      } catch { /* keep generic */ }
+      const msg = await readError(res, 'Ticket resolution failed');
       const err = document.getElementById('resolve-ticket-error');
       if (err) {
         err.textContent = msg;
@@ -406,6 +407,7 @@ export async function openTicketChat(ticket) {
   }
 
   const resolveBtn = document.getElementById('chat-resolve-btn');
+  resolveBtn.hidden = ticket.status !== 'resolved' && !canResolve(ticket);
   if (ticket.status === 'resolved') {
     resolveBtn.disabled = true;
     resolveBtn.textContent = t('tickets.chat.resolved');
@@ -417,6 +419,7 @@ export async function openTicketChat(ticket) {
 
   const kycDocsBtn = document.getElementById('chat-kyc-docs-btn');
   if (kycDocsBtn) {
+    kycDocsBtn.hidden = !can('manager');
     kycDocsBtn.onclick = () => openUserDocsDialog({ id: ticket.customer_id, username: ticket.customer_id });
   }
 
@@ -576,11 +579,11 @@ export async function refreshBadgeCounts() {
   if (!sessionStorage.getItem(tokenKey)) return;
   try {
     const [queueRes, reconRes, subsRes, ticketsRes, payoutsRes, codRes] = await Promise.allSettled([
-      api('/api/queue').then(r => r.ok ? r.json() : []),
+      can('manager') ? api('/api/queue').then(r => r.ok ? r.json() : []) : [],
       api('/api/reconciliation/queue?page=1&limit=1').then(r => r.ok ? r.json() : {}),
       api('/api/subscriptions/queue?page=1&limit=1').then(r => r.ok ? r.json() : {}),
       api('/api/tickets?status=pending&page=1&limit=1').then(r => r.ok ? r.json() : {}),
-      api('/api/payouts?status=requested&page=1&limit=1').then(r => r.ok ? r.json() : {}),
+      can('manager') ? api('/api/payouts?status=requested&page=1&limit=1').then(r => r.ok ? r.json() : {}) : {},
       api('/api/overview').then(r => r.ok ? r.json() : {}),
     ]);
 
