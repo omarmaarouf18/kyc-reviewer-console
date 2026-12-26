@@ -87,8 +87,8 @@ test('support resolves only its own tickets, a manager any ticket', async () => 
   const support = await signIn('support');
   await support.env.ctx.loadTickets();
   let [mine, other] = buttons(support.env, '#tickets-table tbody tr');
-  assert.equal(mine.length, 2);
-  assert.equal(other.length, 1, 'chat only');
+  assert.deepEqual(mine.map((b) => b.startsWith('Ask:')), [false, false, true], 'chat, resolve, and ask for a transfer');
+  assert.deepEqual(other.map((b) => b.startsWith('Ask:')), [false, true], 'chat, and ask for a transfer');
 
   const manager = await signIn('manager');
   await manager.env.ctx.loadTickets();
@@ -99,18 +99,22 @@ test('support resolves only its own tickets, a manager any ticket', async () => 
 test('support cancels only a job no courier has taken', async () => {
   const support = await signIn('support');
   await support.env.ctx.loadJobs();
-  assert.deepEqual(buttons(support.env, '#jobs-table tbody tr').map((b) => b.length), [1, 2]);
+  const [taken, free] = buttons(support.env, '#jobs-table tbody tr');
+  assert.match(taken[1], /^Ask: /);
+  assert.doesNotMatch(free[1], /^Ask: /);
   const manager = await signIn('manager');
   await manager.env.ctx.loadJobs();
   assert.deepEqual(buttons(manager.env, '#jobs-table tbody tr').map((b) => b.length), [2, 2]);
 });
 
-test('support sees accounts without the actions on them', async () => {
+test('support asks for the actions on an account', async () => {
   const { env } = await signIn('support');
   await env.ctx.loadAccounts();
-  assert.deepEqual(buttons(env, '#accounts-table tbody tr'), [[]]);
+  const [row] = buttons(env, '#accounts-table tbody tr');
+  assert.equal(row.length, 1, 'no identity documents');
+  assert.match(row[0], /^Ask: /);
   env.ctx.openAccountDrawer({ id: 'u1', username: 'u', role: 'customer', is_active: true });
-  assert.equal(env.doc.getElementById('account-drawer-actions').querySelectorAll('button').length, 0);
+  assert.equal(env.doc.getElementById('account-drawer-actions').querySelectorAll('button').length, 1);
 });
 
 test('only an admin can pick a role or everyone as an audience', async () => {

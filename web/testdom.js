@@ -454,6 +454,7 @@ function jsonResponse(body, status = 200) {
     status,
     ok: status >= 200 && status < 300,
     json: async () => body,
+    clone() { return this; },
     blob: async () => new Blob([JSON.stringify(body)], { type: 'application/json' }),
   };
 }

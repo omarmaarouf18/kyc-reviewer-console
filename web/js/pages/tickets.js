@@ -6,6 +6,7 @@ import { el, show, hide, detailRow } from '../core/dom.js';
 import { formatBytes, formatDateTime } from '../core/format.js';
 import { addTranslations, getLanguage, t } from '../core/i18n.js';
 import { label } from '../core/labels.js';
+import { askApproval, askText } from '../core/approvals.js';
 import { can, isMe } from '../core/roles.js';
 import state from '../core/state.js';
 import { safeBlobUrl, openDocument } from './kyc.js';
@@ -312,7 +313,7 @@ function ticketRow(ticket) {
     acceptBtn.textContent = t('tickets.accept');
     acceptBtn.addEventListener('click', async () => acceptTicket(acceptBtn, ticket));
     actionTd.appendChild(acceptBtn);
-    if (can('manager')) actionTd.appendChild(transferButton(ticket));
+    actionTd.appendChild(transferButton(ticket));
   } else if (ticket.status === 'assigned') {
     const chatBtn = document.createElement('button');
     chatBtn.type = 'button';
@@ -328,7 +329,7 @@ function ticketRow(ticket) {
     resolveBtn.textContent = t('tickets.resolveAction');
     resolveBtn.addEventListener('click', () => openResolveTicketDialog(ticket));
     if (canResolve(ticket)) actionTd.appendChild(resolveBtn);
-    if (can('manager')) actionTd.appendChild(transferButton(ticket));
+    actionTd.appendChild(transferButton(ticket));
   } else {
     const chatBtn = document.createElement('button');
     chatBtn.type = 'button';
@@ -356,32 +357,22 @@ function canResolve(ticket) {
 }
 
 function transferButton(ticket) {
-  const btn = el('button', 'btn-sm secondary', t('tickets.transferAction'));
+  const btn = el('button', 'btn-sm secondary', askText(t('tickets.transferAction')));
   btn.type = 'button';
   btn.style.marginInlineStart = '0.35rem';
   btn.addEventListener('click', () => openTransferDialog(ticket));
   return btn;
 }
 
-// openTransferDialog lets a manager give an open ticket to anyone who can
-// sign in now, themselves included.
-export async function openTransferDialog(ticket) {
-  let staff;
-  try {
-    const res = await api('/api/staff');
-    if (!res.ok) throw new Error(await readError(res, t('tickets.transfer.staffFailed')));
-    staff = (await res.json()).staff || [];
-  } catch (e) {
-    if (!isUnauthorized(e)) toast(e.message, 'error');
-    return;
-  }
-  const current = ticket.assigned_reviewer || ticket.assigned_agent_id;
+// staffPicker loads who can take a ticket, for a manager to choose from.
+// current is the id of who has it now. It throws when nobody can take it.
+export async function staffPicker(current = '') {
+  const res = await api('/api/staff');
+  if (!res.ok) throw new Error(await readError(res, t('tickets.transfer.staffFailed')));
+  let staff = (await res.json()).staff || [];
   const holder = staff.find((s) => s.id === current)?.name || current || t('tickets.transfer.nobody');
   staff = staff.filter((s) => s.id !== current).sort((a, b) => Number(isMe(b.id)) - Number(isMe(a.id)));
-  if (staff.length === 0) {
-    toast(t('tickets.transfer.none'), 'error');
-    return;
-  }
+  if (staff.length === 0) throw new Error(t('tickets.transfer.none'));
 
   const select = document.createElement('select');
   select.id = 'transfer-ticket-to';
@@ -396,28 +387,49 @@ export async function openTransferDialog(ticket) {
     option.value = s.id;
     select.appendChild(option);
   }
-  const extra = el('div', 'field-group');
+  const wrap = el('div', 'field-group');
   const toLabel = el('label', '', t('tickets.transfer.to'));
   toLabel.setAttribute('for', select.id);
-  extra.appendChild(toLabel);
-  extra.appendChild(select);
+  wrap.appendChild(toLabel);
+  wrap.appendChild(select);
+  const value = () => {
+    if (!select.value) throw new Error(t('tickets.transfer.chooseRequired'));
+    return select.value;
+  };
+  return { wrap, holder, value };
+}
+
+// openTransferDialog lets a manager give an open ticket to anyone who can
+// sign in; support asks for it.
+export async function openTransferDialog(ticket) {
+  if (!can('manager')) {
+    askApproval({ action: 'ticket.transfer', targetId: ticket.ticket_id });
+    return;
+  }
+  let picker;
+  try {
+    picker = await staffPicker(ticket.assigned_reviewer || ticket.assigned_agent_id);
+  } catch (e) {
+    if (!isUnauthorized(e)) toast(e.message, 'error');
+    return;
+  }
 
   confirmWithReason({
     id: 'transfer-ticket-dialog',
     title: t('tickets.transfer.title'),
-    description: t('tickets.transfer.target', { id: ticket.ticket_id, agent: holder }),
-    extra,
+    description: t('tickets.transfer.target', { id: ticket.ticket_id, agent: picker.holder }),
+    extra: picker.wrap,
     reasonLabel: t('tickets.transfer.reason'),
     reasonPlaceholder: t('tickets.transfer.reasonHint'),
     requiredText: t('tickets.transfer.reasonRequired'),
     submitLabel: t('tickets.transfer.submit'),
     cancelLabel: t('tickets.transfer.cancel'),
     onConfirm: async ({ reason }) => {
-      if (!select.value) throw new Error(t('tickets.transfer.chooseRequired'));
+      const assignee = picker.value();
       const res = await api('/api/tickets/transfer', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ticket_id: ticket.ticket_id, assignee_id: select.value, reason }),
+        body: JSON.stringify({ ticket_id: ticket.ticket_id, assignee_id: assignee, reason }),
       });
       if (!res.ok) {
         const texts = {};
@@ -425,7 +437,7 @@ export async function openTransferDialog(ticket) {
         throw new Error(await readError(res, t('tickets.transfer.failed'), texts));
       }
       const data = await res.json();
-      transferred(data.ticket || ticket, data.assignee || { id: select.value });
+      transferred(data.ticket || ticket, data.assignee || { id: assignee });
     },
   });
 }
@@ -603,7 +615,8 @@ export async function openTicketChat(ticket) {
   }
 
   const transferBtn = document.getElementById('chat-transfer-btn');
-  transferBtn.hidden = ticket.status === 'resolved' || !can('manager');
+  transferBtn.hidden = ticket.status === 'resolved';
+  transferBtn.textContent = askText(t('tickets.transferAction'));
   transferBtn.onclick = () => openTransferDialog(ticket);
 
   const kycDocsBtn = document.getElementById('chat-kyc-docs-btn');

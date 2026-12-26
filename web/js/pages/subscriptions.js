@@ -16,6 +16,7 @@ import { badge, el, show, hide } from '../core/dom.js';
 import { formatDate, formatDateTime } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
 import { label } from '../core/labels.js';
+import { askApproval, askText } from '../core/approvals.js';
 import { can } from '../core/roles.js';
 import state from '../core/state.js';
 import { tableController, changePage } from '../core/ui/table.js';
@@ -267,7 +268,7 @@ function subscriptionQueueRow(s) {
   const activateBtn = document.createElement('button');
   activateBtn.type = 'button';
   activateBtn.className = 'btn-sm';
-  activateBtn.textContent = t('subscriptions.queue.activate');
+  activateBtn.textContent = askText(t('subscriptions.queue.activate'));
   activateBtn.addEventListener('click', () => openActivateSubDialog(s));
   actionTd.appendChild(activateBtn);
   tr.appendChild(actionTd);
@@ -392,20 +393,19 @@ function subscriptionRow(s) {
 
   // Action
   const actionTd = document.createElement('td');
-  const manages = can('manager');
-  if (manages && (s.tier === 'pending_payment' || s.tier === 'free' || s.tier === 'cancelled')) {
+  if (s.tier === 'pending_payment' || s.tier === 'free' || s.tier === 'cancelled') {
     const actBtn = document.createElement('button');
     actBtn.type = 'button';
     actBtn.className = 'btn-sm';
-    actBtn.textContent = t('subscriptions.activate.submit');
+    actBtn.textContent = askText(t('subscriptions.activate.submit'));
     actBtn.addEventListener('click', () => openActivateSubDialog(s));
     actionTd.appendChild(actBtn);
   }
-  if (manages && (s.tier === 'paid' || s.tier === 'pending_payment')) {
+  if (s.tier === 'paid' || s.tier === 'pending_payment') {
     const revBtn = document.createElement('button');
     revBtn.type = 'button';
     revBtn.className = 'btn-sm danger';
-    revBtn.textContent = t('subscriptions.revoke.submit');
+    revBtn.textContent = askText(t('subscriptions.revoke.submit'));
     revBtn.style.marginLeft = '0.35rem';
     revBtn.addEventListener('click', () => openRevokeSubDialog(s));
     actionTd.appendChild(revBtn);
@@ -415,10 +415,38 @@ function subscriptionRow(s) {
   return tr;
 }
 
+// askForSubscription sends support's request; an activation also asks how long
+// for.
+function askForSubscription(action, sub) {
+  const params = { tenant_id: sub.tenant_id, subscription_id: subscriptionIDOf(sub) };
+  if (action !== 'subscription.activate') {
+    askApproval({ action, targetId: subscriptionIDOf(sub) || sub.tenant_id, params: () => params });
+    return;
+  }
+  const select = document.createElement('select');
+  select.id = 'ask-subscription-duration';
+  for (const [days, key] of [[30, 'm1'], [90, 'm3'], [180, 'm6'], [365, 'y1']]) {
+    const option = el('option', '', t(`subscriptions.activate.period.${key}`));
+    option.value = String(days);
+    select.appendChild(option);
+  }
+  select.value = '30';
+  const extra = el('div', 'field-group');
+  const durationLabel = el('label', '', t('subscriptions.activate.duration'));
+  durationLabel.setAttribute('for', select.id);
+  extra.appendChild(durationLabel);
+  extra.appendChild(select);
+  askApproval({ action, targetId: subscriptionIDOf(sub) || sub.tenant_id, extra, params: () => ({ ...params, duration_days: Number(select.value) }) });
+}
+
 // openActivateSubDialog opens the activation dialog for a queue item or a
 // subscription row.
 export function openActivateSubDialog(sub) {
   if (!sub) return;
+  if (!can('manager')) {
+    askForSubscription('subscription.activate', sub);
+    return;
+  }
   state.targetSub = sub;
   const target = document.getElementById('activate-sub-target');
   if (target) {
@@ -490,6 +518,10 @@ export async function submitActivateSub() {
 
 export function openRevokeSubDialog(sub) {
   if (!sub) return;
+  if (!can('manager')) {
+    askForSubscription('subscription.revoke', sub);
+    return;
+  }
   state.targetSub = sub;
   const target = document.getElementById('revoke-sub-target');
   if (target) target.textContent = t('subscriptions.revoke.target', { tenant: sub.tenant_id || '' });

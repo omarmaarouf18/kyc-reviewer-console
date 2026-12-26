@@ -23,6 +23,7 @@ const jobsState = {
   total: 0,
   rows: [],
   currentId: '',
+  current: null,
   cancelTarget: null,
   codTarget: null,
 };
@@ -64,6 +65,13 @@ const subscriptionsQueueState = {
   limit: 15,
   total: 0,
   rows: [],
+};
+
+const approvalsState = {
+  page: 1,
+  limit: 20,
+  status: 'pending',
+  total: 0,
 };
 
 const ticketsState = {
@@ -137,6 +145,7 @@ const state = {
   reconciliationState,
   subscriptionsState,
   subscriptionsQueueState,
+  approvalsState,
   ticketsState,
   payoutsState,
   auditState,
@@ -172,12 +181,13 @@ export function resetSessionState() {
   });
   Object.assign(jobsState, {
     page: 1, jobId: '', customerId: '', status: '', from: '', to: '', total: 0,
-    rows: [], currentId: '', cancelTarget: null, codTarget: null,
+    rows: [], currentId: '', current: null, cancelTarget: null, codTarget: null,
   });
   Object.assign(accountsState, { page: 1, search: '', role: '', status: '', total: 0, rows: [] });
   Object.assign(reconciliationState, { page: 1, total: 0, rows: [] });
   Object.assign(subscriptionsState, { page: 1, search: '', status: '', total: 0, rows: [], view: 'queue' });
   Object.assign(subscriptionsQueueState, { page: 1, total: 0, rows: [] });
+  Object.assign(approvalsState, { page: 1, total: 0 });
   Object.assign(ticketsState, { page: 1, search: '', status: '', total: 0, rows: [] });
   Object.assign(payoutsState, { page: 1, status: '', total: 0, rows: [] });
   Object.assign(auditState, { page: 1, actor: '', action: '', target: '', from: '', to: '', total: 0, rows: [] });

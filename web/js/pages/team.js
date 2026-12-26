@@ -8,6 +8,7 @@ import { api, isUnauthorized, readError, tokenKey } from '../core/api.js';
 import { badge, el, show, hide } from '../core/dom.js';
 import { formatDate } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
+import { waitsForSecondAdmin } from '../core/approvals.js';
 import { isMe } from '../core/roles.js';
 import { tableController } from '../core/ui/table.js';
 import { confirmWithReason } from '../core/ui/dialog.js';
@@ -217,12 +218,14 @@ function memberRow(m) {
   return tr;
 }
 
+// send returns null when the change waits for a second admin.
 async function send(path, body) {
   const res = await api(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
+  if (await waitsForSecondAdmin(res)) return null;
   if (!res.ok) throw new Error(await teamError(res));
   return res.json();
 }
@@ -304,6 +307,7 @@ export function openAddDialog() {
         reason,
         confirm_id: confirm.value(),
       });
+      if (!data) return;
       showToken(data);
       loadTeam();
     },
@@ -326,7 +330,8 @@ export function openRoleDialog(member) {
     submitLabel: t('team.roleDialog.submit'),
     extra,
     onConfirm: async ({ reason }) => {
-      await send(memberPath(member, 'role'), { role: role.control.value, reason, confirm_id: confirm.value() });
+      const data = await send(memberPath(member, 'role'), { role: role.control.value, reason, confirm_id: confirm.value() });
+      if (!data) return;
       toast(t('team.done.role'), 'ok');
       loadTeam();
     },
@@ -361,6 +366,7 @@ export function openRenewDialog(member) {
     extra: confirm && confirm.wrap,
     onConfirm: async ({ reason }) => {
       const data = await send(memberPath(member, 'token'), { reason, confirm_id: confirm ? confirm.value() : '' });
+      if (!data) return;
       const mine = isMe(member.id);
       if (mine) {
         // The old token is already dead: without this the next call signs out.
@@ -374,7 +380,7 @@ export function openRenewDialog(member) {
 }
 
 // showToken shows a new token once. Closing the dialog removes it.
-function showToken({ member, token }, mine = false) {
+export function showToken({ member, token }, mine = false) {
   const old = document.getElementById('team-token-dialog');
   if (old) old.remove();
   const dlg = el('dialog');

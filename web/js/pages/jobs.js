@@ -10,6 +10,7 @@ import { show, hide, el, badge } from '../core/dom.js';
 import { num, formatDateTime } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
 import { label } from '../core/labels.js';
+import { askApproval, askText } from '../core/approvals.js';
 import { can } from '../core/roles.js';
 import state from '../core/state.js';
 import { openDialog, closeDialog, confirmWithReason } from '../core/ui/dialog.js';
@@ -403,11 +404,11 @@ function jobRow(job) {
   viewBtn.addEventListener('click', () => openJobDetail(job.id));
   actionTd.appendChild(viewBtn);
 
-  if (canCancel(job)) {
+  if (CANCELLABLE.has(job.status)) {
     const cancelBtn = document.createElement('button');
     cancelBtn.type = 'button';
     cancelBtn.className = 'btn-sm danger';
-    cancelBtn.textContent = t('jobs.detail.cancelJob');
+    cancelBtn.textContent = askText(t('jobs.detail.cancelJob'), canCancel(job));
     cancelBtn.addEventListener('click', () => openJobCancelDialog(job));
     actionTd.appendChild(cancelBtn);
   }
@@ -445,6 +446,7 @@ export async function openJobDetail(jobId) {
   const target = document.getElementById('job-detail-target');
   if (target) target.textContent = job.id || jobId;
 
+  state.jobsState.current = job;
   renderJobBody(job);
 
   const history = document.getElementById('job-detail-history');
@@ -465,9 +467,15 @@ export async function openJobDetail(jobId) {
   }
 
   const cancelBtn = document.getElementById('job-detail-cancel-job');
-  if (cancelBtn) cancelBtn.hidden = !canCancel(job);
+  if (cancelBtn) {
+    cancelBtn.hidden = !CANCELLABLE.has(job.status);
+    cancelBtn.textContent = askText(t('jobs.detail.cancelJob'), canCancel(job));
+  }
   const codBtn = document.getElementById('job-detail-complete-cod');
-  if (codBtn) codBtn.hidden = !(can('manager') && canCompleteCod(job));
+  if (codBtn) {
+    codBtn.hidden = !canCompleteCod(job);
+    codBtn.textContent = askText(t('jobs.detail.completeCod'));
+  }
   const revealBtn = document.getElementById('job-detail-reveal-phones');
   if (revealBtn) {
     revealBtn.hidden = !job.phones_masked;
@@ -549,6 +557,7 @@ function detail(labelKey, value, tag = 'strong') {
 }
 
 export function openJobCancelDialog(job) {
+  if (job && !canCancel(job)) return askApproval({ action: 'job.cancel', targetId: job.id });
   state.jobsState.cancelTarget = job;
   const target = document.getElementById('job-cancel-target');
   if (target) target.textContent = job ? `${job.id || ''} — ${job.customer_name || job.user_id || ''}` : '';
@@ -603,6 +612,7 @@ export async function submitJobCancel() {
 }
 
 export function openJobCodDialog(job) {
+  if (job && !can('manager')) return askApproval({ action: 'job.complete_stuck_cod', targetId: job.id });
   state.jobsState.codTarget = job;
   const target = document.getElementById('job-cod-target');
   if (target) target.textContent = job ? `${job.id || ''} — ${job.customer_name || job.user_id || ''}` : '';
@@ -688,14 +698,14 @@ export function wire() {
   const detailCancel = document.getElementById('job-detail-cancel-job');
   if (detailCancel) {
     detailCancel.addEventListener('click', () => {
-      const job = state.jobsState.currentId ? { id: state.jobsState.currentId } : null;
+      const job = state.jobsState.current;
       openJobCancelDialog(job);
     });
   }
   const detailCod = document.getElementById('job-detail-complete-cod');
   if (detailCod) {
     detailCod.addEventListener('click', () => {
-      const job = state.jobsState.currentId ? { id: state.jobsState.currentId } : null;
+      const job = state.jobsState.current;
       openJobCodDialog(job);
     });
   }

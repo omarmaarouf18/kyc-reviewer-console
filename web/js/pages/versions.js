@@ -13,6 +13,7 @@ import { show, hide, el } from '../core/dom.js';
 import { formatDateTime } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
 import { openDialog, closeDialog } from '../core/ui/dialog.js';
+import { waitsForSecondAdmin } from '../core/approvals.js';
 import { toast } from '../core/ui/toast.js';
 
 addTranslations('versions', {
@@ -209,6 +210,10 @@ export async function submitVersionUpdate() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
+    if (await waitsForSecondAdmin(res)) {
+      closeDialog('version-update-dialog');
+      return;
+    }
     if (!res.ok) {
       let msg = `Version update failed (HTTP ${res.status})`;
       try {
