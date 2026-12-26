@@ -6,7 +6,7 @@ import { api, tokenKey } from './core/api.js';
 import state from './core/state.js';
 import * as router from './core/router.js';
 import * as i18n from './core/i18n.js';
-import { el } from './core/dom.js';
+import { el, icon } from './core/dom.js';
 import { setFilters } from './core/filters.js';
 import { formatDate } from './core/format.js';
 import * as theme from './core/theme.js';
@@ -75,6 +75,7 @@ function addShellTranslations() {
       notifications: 'الإشعارات',
       team: 'فريق الكونسول',
       approvals: 'طلبات الموافقة',
+      short: { tickets: 'التذاكر' },
       group: { support: 'خدمة العملاء', review: 'المراجعة', money: 'المالية', system: 'النظام' },
     },
     en: {
@@ -92,6 +93,7 @@ function addShellTranslations() {
       notifications: 'Notifications',
       team: 'Console team',
       approvals: 'Approval requests',
+      short: { tickets: 'Tickets' },
       group: { support: 'Customer service', review: 'Review', money: 'Money', system: 'System' },
     },
   });
@@ -99,7 +101,9 @@ function addShellTranslations() {
     ar: {
       title: 'كونسول الإدارة',
       nav: 'صفحات الكونسول',
-      openMenu: 'فتح القايمة',
+      dailyPages: 'صفحات كل يوم',
+      more: 'المزيد',
+      filters: 'فلترة',
       closeMenu: 'قفل القايمة',
       language: 'اللغة: عربي أو English',
       theme: 'الوضع الفاتح أو الغامق',
@@ -113,7 +117,9 @@ function addShellTranslations() {
     en: {
       title: 'Admin Console',
       nav: 'Console pages',
-      openMenu: 'Open the menu',
+      dailyPages: 'Daily pages',
+      more: 'More',
+      filters: 'Filters',
       closeMenu: 'Close the menu',
       language: 'Language: English or عربي',
       theme: 'Light or dark',
@@ -155,6 +161,10 @@ export function translateShell() {
   }
   for (const node of document.querySelectorAll('[data-i18n-label]')) {
     node.setAttribute('aria-label', i18n.t(node.getAttribute('data-i18n-label')));
+  }
+  // The menu shows icons alone on a small laptop.
+  for (const node of document.querySelectorAll('.nav-item')) {
+    node.title = node.querySelector('[data-i18n]').textContent;
   }
   // For controls without a visible label.
   for (const node of document.querySelectorAll('[data-i18n-title]')) {
@@ -238,6 +248,7 @@ function wireTabs() {
         return;
       }
       closeNav();
+      showRoute(route);
       for (const [name, t] of Object.entries(tabs)) {
         const section = document.getElementById(t.section);
         if (!section) continue;
@@ -250,17 +261,63 @@ function wireTabs() {
   router.setDefault('overview');
 }
 
-// On a narrow screen the sidebar slides over the page.
+// showRoute names the open page in the phone's top bar and marks it in the bar
+// at the bottom; a page that is not there belongs to "More".
+let shownRoute = '';
+function showRoute(route) {
+  let inBar = false;
+  for (const btn of document.querySelectorAll('.bottom-item[data-route]')) {
+    const open = btn.dataset.route === route;
+    btn.classList.toggle('active', open);
+    inBar ||= open;
+  }
+  document.getElementById('nav-open-btn').classList.toggle('active', !inBar);
+  document.getElementById('topbar-title').textContent = i18n.t(`nav.${route}`);
+  document.getElementById('console-topbar').dataset.route = route;
+  countFilters();
+  if (shownRoute && shownRoute !== route) globalThis.scrollTo?.(0, 0);
+  if (shownRoute !== route) setSearch(false);
+  shownRoute = route;
+}
+
+// On a phone the menu covers the page.
 function setNav(open) {
   document.getElementById('sidebar').classList.toggle('is-open', open);
   document.getElementById('nav-backdrop').hidden = !open;
+  document.getElementById('nav-open-btn').setAttribute('aria-expanded', String(open));
 }
 const closeNav = () => setNav(false);
 
-function wireNavDrawer() {
-  document.getElementById('nav-open-btn').addEventListener('click', () => setNav(true));
-  document.getElementById('nav-close-btn').addEventListener('click', closeNav);
-  document.getElementById('nav-backdrop').addEventListener('click', closeNav);
+function setSearch(open) {
+  document.getElementById('console-topbar').classList.toggle('is-searching', open);
+  document.getElementById('search-toggle-btn').setAttribute('aria-expanded', String(open));
+}
+
+function wirePhoneShell() {
+  const opener = document.getElementById('nav-open-btn');
+  const closer = document.getElementById('nav-close-btn');
+  const sidebar = document.getElementById('sidebar');
+  const dismiss = () => { closeNav(); opener.focus(); };
+  opener.addEventListener('click', () => { setNav(true); closer.focus(); });
+  closer.addEventListener('click', dismiss);
+  document.getElementById('nav-backdrop').addEventListener('click', dismiss);
+  sidebar.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sidebar.classList.contains('is-open')) dismiss(); });
+  for (const btn of document.querySelectorAll('.bottom-item[data-route]')) {
+    btn.addEventListener('click', () => router.navigate(btn.dataset.route));
+  }
+  const search = document.getElementById('search-toggle-btn');
+  search.addEventListener('click', () => {
+    const open = search.getAttribute('aria-expanded') !== 'true';
+    setSearch(open);
+    if (open) document.getElementById('global-search-input').focus();
+  });
+  // Language, theme, name and sign-out sit in the menu on a phone.
+  const phone = globalThis.matchMedia?.('(max-width: 60rem)');
+  if (!phone) return;
+  const actions = document.getElementById('topbar-actions');
+  const place = () => (phone.matches ? sidebar : document.getElementById('console-topbar')).appendChild(actions);
+  phone.addEventListener('change', () => { closeNav(); place(); });
+  place();
 }
 
 const SEARCH_INPUTS = { accounts: 'accounts-search-input', jobs: 'jobs-id-input', tickets: 'tickets-search-input' };
@@ -284,22 +341,58 @@ function wireGlobalSearch() {
     const page = kind.value;
     setFilters(page, { [SEARCH_INPUTS[page]]: text });
     pages[page].applyFilters({ load: false });
+    setSearch(false);
     router.navigate(page);
   });
 }
 
+// countFilters shows on each filter button how many of the folded filters are
+// set, so a short list on a phone explains itself.
+function countFilters() {
+  for (const btn of document.querySelectorAll('.filter-toggle')) {
+    const set = [...btn.parentNode.querySelectorAll('.field input, .field select')].slice(1).filter((c) => c.value).length;
+    const pill = btn.querySelector('.pill');
+    pill.textContent = String(set);
+    pill.hidden = !set;
+  }
+}
+
+function filterToggle(form) {
+  const btn = el('button', 'secondary filter-toggle');
+  btn.type = 'button';
+  btn.setAttribute('aria-expanded', 'false');
+  const text = el('span', '', i18n.t('shell.filters'));
+  text.setAttribute('data-i18n', 'shell.filters');
+  const pill = el('span', 'pill', '0');
+  pill.hidden = true;
+  btn.append(icon('filter'), text, pill);
+  const open = (on) => {
+    form.classList.toggle('is-open', on);
+    btn.setAttribute('aria-expanded', String(on));
+  };
+  btn.addEventListener('click', () => open(!form.classList.contains('is-open')));
+  form.addEventListener('submit', (e) => {
+    countFilters();
+    if (e.submitter) open(false); // the search button, not a choice in a list
+  });
+  return btn;
+}
+
 // A choice in a filter list applies at once; typed text waits for the button.
+// On a phone everything after the first field folds behind one button.
 function wireFilters() {
   for (const form of document.querySelectorAll('form.toolbar')) {
     for (const control of form.querySelectorAll('select, input[type="date"]')) {
       control.addEventListener('change', () => form.requestSubmit());
     }
+    const fields = form.querySelectorAll('.field');
+    if (fields.length > 1) form.insertBefore(filterToggle(form), fields[1]);
   }
 }
 
 export function wireAll() {
   wireTabs();
-  wireNavDrawer();
+  wirePhoneShell();
   wireGlobalSearch();
   wireFilters();
   for (const page of Object.values(pages)) {

@@ -16,7 +16,9 @@ export function tableController({ tbody, countText, pageInfo, prevBtn, nextBtn }
     tbody.textContent = '';
   }
 
+  // The rows of the last load stay until the new ones are here.
   function loadingRow(colCount, text) {
+    if (tbody.querySelector('td[data-slot]')) return null;
     clear();
     const tr = document.createElement('tr');
     const td = document.createElement('td');
@@ -90,15 +92,33 @@ export function rowActions(...actions) {
   return box;
 }
 
-// labelCells copies each column title onto its cells: on a phone a row becomes
-// a card and every value needs its name beside it.
+// labelCells copies the title and the slot of each column onto its cells. On a
+// phone a row becomes a card: the slot (data-slot in index.html) says where the
+// cell goes, and the title stands above the value.
 export function labelCells(tbody) {
   const table = tbody.parentNode;
   if (!table) return;
-  const titles = Array.from(table.querySelectorAll('thead th'), (th) => th.textContent);
+  const heads = Array.from(table.querySelectorAll('thead th'), (th) => [th.textContent, th.dataset.slot]);
   for (const tr of tbody.children) {
-    Array.from(tr.children).forEach((td, i) => { if (titles[i]) td.dataset.label = titles[i]; });
+    Array.from(tr.children).forEach((td, i) => {
+      if (!heads[i] || td.colSpan > 1) return;
+      [td.dataset.label, td.dataset.slot] = heads[i];
+    });
   }
+}
+
+// openRow makes a whole row open its details. The name in the row is the
+// button for the keyboard; a click anywhere else in the row does the same.
+export function openRow(tr, onOpen) {
+  tr.classList.add('open-row');
+  tr.addEventListener('click', onOpen);
+  return tr;
+}
+
+export function rowName(text) {
+  const btn = el('button', 'row-name', text);
+  btn.type = 'button';
+  return btn;
 }
 
 // markUpdated writes the load time in the header of the page around node.

@@ -15,7 +15,7 @@ import { api, isUnauthorized } from '../core/api.js';
 import { addTranslations, t } from '../core/i18n.js';
 import state from '../core/state.js';
 import { badge, detailRow, el, entity, hide, idTag, setBadge, show } from '../core/dom.js';
-import { labelCells, markUpdated, rowActions, tableRow } from '../core/ui/table.js';
+import { labelCells, markUpdated, rowActions, tableRow, openRow, rowName } from '../core/ui/table.js';
 import { toast } from '../core/ui/toast.js';
 
 addTranslations('kyc', {
@@ -164,16 +164,14 @@ function queueRow(s, index) {
     ? el('span', 'error', s.document_errors.join(', '))
     : rowActions(...slots.map(([name, url]) => [name, 'secondary', () => openDocument(url)]));
   const tr = tableRow(
-    entity(s.username || t('kyc.noUsername'), s.email, idTag(s.user_id)),
+    entity(rowName(s.username || t('kyc.noUsername')), s.email, idTag(s.user_id)),
     s.role === 'owner' ? t('kyc.owner') : t('kyc.employee'),
     badge('badge-pending', t('kyc.pending')),
     docs,
     rowActions([t('kyc.open'), '', () => selectQueueRow(index, true)]),
   );
   tr.setAttribute('data-index', String(index));
-  tr.classList.add('queue-row');
-  tr.addEventListener('click', () => selectQueueRow(index, true));
-  return tr;
+  return openRow(tr, () => selectQueueRow(index, true));
 }
 
 // documentSlots lists the signed document links of a submission (if any).

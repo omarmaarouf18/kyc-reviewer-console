@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Admin Console</title>
   <link rel="stylesheet" href="/style.css" />
 </head>
@@ -20,6 +20,7 @@
     <symbol id="i-subscriptions" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM3 10h18M7 14.5h4"></path></symbol>
     <symbol id="i-payouts" viewBox="0 0 24 24"><path d="M3 7h18v10H3zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM6 11v2M18 11v2"></path></symbol>
     <symbol id="i-notifications" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"></path></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"></path></symbol>
     <symbol id="i-versions" viewBox="0 0 24 24"><path d="M7 3h10v18H7zM11 18h2"></path></symbol>
     <symbol id="i-audit" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8.5 8.5h7M8.5 12h7M8.5 15.5h4"></path></symbol>
     <symbol id="i-team" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.3 7.6-8 9-4.7-1.4-8-4.5-8-9V6zM12 11.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8.5 16c.4-1.7 1.7-2.5 3.5-2.5s3.1.8 3.5 2.5"></path></symbol>
@@ -133,7 +134,9 @@
 
       <div class="workspace">
         <header id="console-topbar">
-          <button id="nav-open-btn" type="button" class="icon-btn" data-i18n-title="shell.openMenu"><svg class="icon" aria-hidden="true"><use href="#i-menu"></use></svg></button>
+          <!-- Phone only: the page name takes the place of the page heading. -->
+          <p id="topbar-title" class="topbar-title" aria-hidden="true"></p>
+          <button id="search-toggle-btn" type="button" class="icon-btn" aria-expanded="false" aria-controls="global-search" data-i18n-title="shell.search.submit"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg></button>
           <form id="global-search" class="global-search" role="search">
             <select id="global-search-kind" data-i18n-title="shell.search.kind">
               <option value="accounts" data-i18n="shell.search.accounts">الحسابات</option>
@@ -156,7 +159,7 @@
             <p id="token-expiry-banner" class="notice" role="status" hidden></p>
           </div>
 
-          <div class="topbar-actions">
+          <div id="topbar-actions" class="topbar-actions">
             <button id="lang-toggle-btn" type="button" class="icon-btn" data-i18n-title="shell.language">EN</button>
             <button id="theme-toggle-btn" type="button" class="icon-btn" data-i18n-title="shell.theme"><svg class="icon icon-moon" aria-hidden="true"><use href="#i-moon"></use></svg><svg class="icon icon-sun" aria-hidden="true"><use href="#i-sun"></use></svg></button>
             <div id="reviewer-identity" class="identity" data-testid="reviewer-identity"></div>
@@ -199,11 +202,11 @@
           <table id="queue-table">
             <thead>
               <tr>
-                <th data-i18n="kyc.col.user">المستخدم</th>
-                <th data-i18n="kyc.col.role">الدور</th>
-                <th data-i18n="kyc.col.status">الحالة</th>
-                <th data-i18n="kyc.col.documents">المستندات</th>
-                <th data-i18n="kyc.col.action">إجراء</th>
+                <th data-slot="title" data-i18n="kyc.col.user">المستخدم</th>
+                <th data-slot="pair" data-i18n="kyc.col.role">الدور</th>
+                <th data-slot="status" data-i18n="kyc.col.status">الحالة</th>
+                <th data-slot="none" data-i18n="kyc.col.documents">المستندات</th>
+                <th data-slot="none" data-i18n="kyc.col.action">إجراء</th>
               </tr>
             </thead>
             <tbody></tbody>
@@ -277,12 +280,12 @@
       <table id="accounts-table">
         <thead>
           <tr>
-            <th data-i18n="accounts.col.user">User</th>
-            <th data-i18n="accounts.col.role">Role</th>
-            <th data-i18n="accounts.col.verification">Verification</th>
-            <th data-i18n="accounts.col.standing">Standing</th>
-            <th data-i18n="accounts.col.created">Created</th>
-            <th data-i18n="accounts.col.action">Action</th>
+            <th data-slot="title" data-i18n="accounts.col.user">User</th>
+            <th data-slot="pair" data-i18n="accounts.col.role">Role</th>
+            <th data-slot="pair" data-i18n="accounts.col.verification">Verification</th>
+            <th data-slot="status" data-i18n="accounts.col.standing">Standing</th>
+            <th data-slot="none" data-i18n="accounts.col.created">Created</th>
+            <th data-slot="none" data-i18n="accounts.col.action">Action</th>
           </tr>
         </thead>
         <tbody></tbody>
@@ -359,14 +362,14 @@
       <table id="jobs-table">
         <thead>
           <tr>
-            <th data-i18n="jobs.col.id">Job ID</th>
-            <th data-i18n="jobs.col.status">Status</th>
-            <th data-i18n="jobs.col.customer">Customer</th>
-            <th data-i18n="jobs.col.recipient">Recipient</th>
-            <th data-i18n="jobs.col.price">Price</th>
-            <th data-i18n="jobs.col.payment">Payment</th>
-            <th data-i18n="jobs.col.created">Created</th>
-            <th data-i18n="jobs.col.action">Action</th>
+            <th data-slot="pair" data-i18n="jobs.col.id">Job ID</th>
+            <th data-slot="status" data-i18n="jobs.col.status">Status</th>
+            <th data-slot="title" data-i18n="jobs.col.customer">Customer</th>
+            <th data-slot="none" data-i18n="jobs.col.recipient">Recipient</th>
+            <th data-slot="pair" data-i18n="jobs.col.price">Price</th>
+            <th data-slot="none" data-i18n="jobs.col.payment">Payment</th>
+            <th data-slot="wide" data-i18n="jobs.col.created">Created</th>
+            <th data-slot="none" data-i18n="jobs.col.action">Action</th>
           </tr>
         </thead>
         <tbody></tbody>
@@ -401,13 +404,13 @@
       <table id="reconciliation-table">
         <thead>
           <tr>
-            <th data-i18n="disputes.col.job">المهمة</th>
-            <th data-i18n="disputes.col.service">الخدمة</th>
-            <th data-i18n="disputes.col.distance">فرق المسافة</th>
-            <th data-i18n="disputes.col.escrow">الضمان المحجوز</th>
-            <th data-i18n="disputes.col.payment">الدفع</th>
-            <th data-i18n="disputes.col.reason">سبب العلامة</th>
-            <th data-i18n="disputes.col.action">إجراء</th>
+            <th data-slot="title" data-i18n="disputes.col.job">المهمة</th>
+            <th data-slot="pair" data-i18n="disputes.col.service">الخدمة</th>
+            <th data-slot="pair" data-i18n="disputes.col.distance">فرق المسافة</th>
+            <th data-slot="pair" data-i18n="disputes.col.escrow">الضمان المحجوز</th>
+            <th data-slot="pair" data-i18n="disputes.col.payment">الدفع</th>
+            <th data-slot="wide" data-i18n="disputes.col.reason">سبب العلامة</th>
+            <th data-slot="actions" data-i18n="disputes.col.action">إجراء</th>
           </tr>
         </thead>
         <tbody></tbody>
@@ -451,11 +454,11 @@
         <table id="subscriptions-queue-table">
           <thead>
             <tr>
-              <th data-i18n="subscriptions.queue.col.tenant">التاجر</th>
-              <th data-i18n="subscriptions.queue.col.plan">الخطة المطلوبة</th>
-              <th data-i18n="subscriptions.queue.col.requested">تاريخ الطلب</th>
-              <th data-i18n="subscriptions.queue.col.contact">صاحب الحساب</th>
-              <th data-i18n="subscriptions.queue.col.action">إجراء</th>
+              <th data-slot="title" data-i18n="subscriptions.queue.col.tenant">التاجر</th>
+              <th data-slot="status" data-i18n="subscriptions.queue.col.plan">الخطة المطلوبة</th>
+              <th data-slot="pair" data-i18n="subscriptions.queue.col.requested">تاريخ الطلب</th>
+              <th data-slot="wide" data-i18n="subscriptions.queue.col.contact">صاحب الحساب</th>
+              <th data-slot="actions" data-i18n="subscriptions.queue.col.action">إجراء</th>
             </tr>
           </thead>
           <tbody></tbody>
@@ -499,12 +502,12 @@
         <table id="subscriptions-table">
           <thead>
             <tr>
-              <th data-i18n="subscriptions.col.tenant">معرف التاجر</th>
-              <th data-i18n="subscriptions.col.tier">حالة الباقة</th>
-              <th data-i18n="subscriptions.col.started">بدأت</th>
-              <th data-i18n="subscriptions.col.expires">تنتهي</th>
-              <th data-i18n="subscriptions.col.notes">ملاحظات التدقيق</th>
-              <th data-i18n="subscriptions.col.action">إجراء</th>
+              <th data-slot="title" data-i18n="subscriptions.col.tenant">معرف التاجر</th>
+              <th data-slot="status" data-i18n="subscriptions.col.tier">حالة الباقة</th>
+              <th data-slot="pair" data-i18n="subscriptions.col.started">بدأت</th>
+              <th data-slot="pair" data-i18n="subscriptions.col.expires">تنتهي</th>
+              <th data-slot="wide" data-i18n="subscriptions.col.notes">ملاحظات التدقيق</th>
+              <th data-slot="actions" data-i18n="subscriptions.col.action">إجراء</th>
             </tr>
           </thead>
           <tbody></tbody>
@@ -565,11 +568,11 @@
       <table id="services-table">
         <thead>
           <tr>
-            <th data-i18n="services.col.service">Service</th>
-            <th data-i18n="services.col.tenant">Tenant</th>
-            <th data-i18n="services.col.photo">Photo</th>
-            <th data-i18n="services.col.status">Visibility</th>
-            <th data-i18n="services.col.action">Action</th>
+            <th data-slot="title" data-i18n="services.col.service">Service</th>
+            <th data-slot="pair" data-i18n="services.col.tenant">Tenant</th>
+            <th data-slot="pair" data-i18n="services.col.photo">Photo</th>
+            <th data-slot="status" data-i18n="services.col.status">Visibility</th>
+            <th data-slot="actions" data-i18n="services.col.action">Action</th>
           </tr>
         </thead>
         <tbody></tbody>
@@ -621,13 +624,13 @@
       <table id="tickets-table">
         <thead>
           <tr>
-            <th data-i18n="tickets.col.subject">التذكرة</th>
-            <th data-i18n="tickets.col.customer">العميل</th>
-            <th data-i18n="tickets.col.job">المهمة</th>
-            <th data-i18n="tickets.col.status">الحالة</th>
-            <th data-i18n="tickets.col.agent">المندوب المسؤول</th>
-            <th data-i18n="tickets.col.created">تاريخ الإنشاء</th>
-            <th data-i18n="tickets.col.action">إجراء</th>
+            <th data-slot="title" data-i18n="tickets.col.subject">التذكرة</th>
+            <th data-slot="pair" data-i18n="tickets.col.customer">العميل</th>
+            <th data-slot="pair" data-i18n="tickets.col.job">المهمة</th>
+            <th data-slot="status" data-i18n="tickets.col.status">الحالة</th>
+            <th data-slot="pair" data-i18n="tickets.col.agent">المندوب المسؤول</th>
+            <th data-slot="pair" data-i18n="tickets.col.created">تاريخ الإنشاء</th>
+            <th data-slot="actions" data-i18n="tickets.col.action">إجراء</th>
           </tr>
         </thead>
         <tbody></tbody>
@@ -707,13 +710,13 @@
       <table id="payouts-table">
         <thead>
           <tr>
-            <th data-i18n="payouts.col.amount">المبلغ</th>
-            <th data-i18n="payouts.col.tenant">معرف التاجر</th>
-            <th data-i18n="payouts.col.method">الطريقة</th>
-            <th data-i18n="payouts.col.status">الحالة</th>
-            <th data-i18n="payouts.col.created"></th>
-            <th data-i18n="payouts.col.id">معرف الطلب</th>
-            <th data-i18n="payouts.col.action"></th>
+            <th data-slot="title" data-i18n="payouts.col.amount">المبلغ</th>
+            <th data-slot="pair" data-i18n="payouts.col.tenant">معرف التاجر</th>
+            <th data-slot="pair" data-i18n="payouts.col.method">الطريقة</th>
+            <th data-slot="status" data-i18n="payouts.col.status">الحالة</th>
+            <th data-slot="wide" data-i18n="payouts.col.created"></th>
+            <th data-slot="pair" data-i18n="payouts.col.id">معرف الطلب</th>
+            <th data-slot="actions" data-i18n="payouts.col.action"></th>
           </tr>
         </thead>
         <tbody></tbody>
@@ -771,12 +774,12 @@
       <table id="audit-table">
         <thead>
           <tr>
-            <th data-i18n="audit.col.time">الوقت</th>
-            <th data-i18n="audit.col.actor">المراجع</th>
-            <th data-i18n="audit.col.action">الإجراء</th>
-            <th data-i18n="audit.col.target">الهدف</th>
-            <th data-i18n="audit.col.reason">السبب</th>
-            <th data-i18n="audit.more"></th>
+            <th data-slot="when" data-i18n="audit.col.time">الوقت</th>
+            <th data-slot="pair" data-i18n="audit.col.actor">المراجع</th>
+            <th data-slot="title" data-i18n="audit.col.action">الإجراء</th>
+            <th data-slot="pair" data-i18n="audit.col.target">الهدف</th>
+            <th data-slot="wide" data-i18n="audit.col.reason">السبب</th>
+            <th data-slot="more" data-i18n="audit.more"></th>
           </tr>
         </thead>
         <tbody></tbody>
@@ -838,11 +841,11 @@
       <table id="approvals-table">
         <thead>
           <tr>
-            <th data-i18n="approvals.col.request">الطلب</th>
-            <th data-i18n="approvals.col.by">طلبه</th>
-            <th data-i18n="approvals.col.reason">السبب</th>
-            <th data-i18n="approvals.col.status">الحالة</th>
-            <th data-i18n="approvals.col.action">إجراء</th>
+            <th data-slot="title" data-i18n="approvals.col.request">الطلب</th>
+            <th data-slot="pair" data-i18n="approvals.col.by">طلبه</th>
+            <th data-slot="wide" data-i18n="approvals.col.reason">السبب</th>
+            <th data-slot="status" data-i18n="approvals.col.status">الحالة</th>
+            <th data-slot="actions" data-i18n="approvals.col.action">إجراء</th>
           </tr>
         </thead>
         <tbody></tbody>
@@ -876,12 +879,12 @@
       <table id="team-table">
         <thead>
           <tr>
-            <th data-i18n="team.col.member">الموظف</th>
-            <th data-i18n="team.col.role">المستوى</th>
-            <th data-i18n="team.col.access">الدخول</th>
-            <th data-i18n="team.col.expires">الرمز بينتهي</th>
-            <th data-i18n="team.col.added">اتضاف</th>
-            <th data-i18n="team.col.action">إجراء</th>
+            <th data-slot="title" data-i18n="team.col.member">الموظف</th>
+            <th data-slot="pair" data-i18n="team.col.role">المستوى</th>
+            <th data-slot="status" data-i18n="team.col.access">الدخول</th>
+            <th data-slot="pair" data-i18n="team.col.expires">الرمز بينتهي</th>
+            <th data-slot="pair" data-i18n="team.col.added">اتضاف</th>
+            <th data-slot="actions" data-i18n="team.col.action">إجراء</th>
           </tr>
         </thead>
         <tbody></tbody>
@@ -992,14 +995,14 @@
       <table id="notif-sends-table">
         <thead>
           <tr>
-            <th data-i18n="notifications.col.announcement">الإعلان</th>
-            <th data-i18n="notifications.col.audience">الجمهور</th>
-            <th data-i18n="notifications.col.size">الحجم</th>
-            <th data-i18n="notifications.col.status">الحالة</th>
-            <th data-i18n="notifications.col.delivery">وصل / فشل</th>
-            <th data-i18n="notifications.col.reviewer">المراجع</th>
-            <th data-i18n="notifications.col.created">تاريخ الإنشاء</th>
-            <th data-i18n="notifications.col.action">إجراء</th>
+            <th data-slot="title" data-i18n="notifications.col.announcement">الإعلان</th>
+            <th data-slot="pair" data-i18n="notifications.col.audience">الجمهور</th>
+            <th data-slot="pair" data-i18n="notifications.col.size">الحجم</th>
+            <th data-slot="status" data-i18n="notifications.col.status">الحالة</th>
+            <th data-slot="pair" data-i18n="notifications.col.delivery">وصل / فشل</th>
+            <th data-slot="pair" data-i18n="notifications.col.reviewer">المراجع</th>
+            <th data-slot="pair" data-i18n="notifications.col.created">تاريخ الإنشاء</th>
+            <th data-slot="actions" data-i18n="notifications.col.action">إجراء</th>
           </tr>
         </thead>
         <tbody></tbody>
@@ -1018,6 +1021,15 @@
     </section>
       </main>
       </div>
+      <!-- Phone only: the daily pages under the thumb, the rest in the menu. -->
+      <nav id="bottom-nav" class="bottom-nav" data-i18n-label="shell.dailyPages">
+        <button type="button" class="bottom-item" data-route="overview"><svg class="icon" aria-hidden="true"><use href="#i-overview"></use></svg><span data-i18n="nav.overview"></span></button>
+        <button type="button" class="bottom-item" data-route="tickets"><svg class="icon" aria-hidden="true"><use href="#i-tickets"></use></svg><span data-i18n="nav.short.tickets"></span></button>
+        <button type="button" class="bottom-item" data-route="jobs"><svg class="icon" aria-hidden="true"><use href="#i-jobs"></use></svg><span data-i18n="nav.jobs"></span></button>
+        <button type="button" class="bottom-item" data-route="accounts"><svg class="icon" aria-hidden="true"><use href="#i-accounts"></use></svg><span data-i18n="nav.accounts"></span></button>
+        <button id="nav-open-btn" type="button" class="bottom-item" aria-expanded="false" aria-controls="sidebar"><svg class="icon" aria-hidden="true"><use href="#i-menu"></use></svg><span data-i18n="shell.more"></span></button>
+      </nav>
+
     </div>
 
     <!-- Dialog: Suspend Account -->

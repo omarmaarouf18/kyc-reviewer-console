@@ -10,7 +10,7 @@ import { askApproval, askText } from '../core/approvals.js';
 import { can } from '../core/roles.js';
 import state from '../core/state.js';
 import { openDialog, closeDialog } from '../core/ui/dialog.js';
-import { changePage, rowActions, tableController, tableRow } from '../core/ui/table.js';
+import { changePage, rowActions, tableController, tableRow, openRow, rowName } from '../core/ui/table.js';
 import { openUserDocsDialog } from './kycdocs.js';
 import { toast } from '../core/ui/toast.js';
 
@@ -188,7 +188,7 @@ function accountRow(acc) {
   const suspended = acc.account_status === 'suspended' || !acc.is_active;
   const verification = acc.kyc_status || acc.kye_status;
   const tr = tableRow(
-    entity(acc.username || t('accounts.noName'), acc.email, idTag(acc.id)),
+    entity(rowName(acc.username || t('accounts.noName')), acc.email, idTag(acc.id)),
     label('role', acc.role),
     verification ? badge(verificationBadgeClass(verification), verificationLabel(verification)) : el('span', 'muted', verificationLabel(verification)),
     [
@@ -204,9 +204,7 @@ function accountRow(acc) {
     ),
   );
   // The whole row opens the account drawer.
-  tr.classList.add('account-row');
-  tr.addEventListener('click', () => openAccountDrawer(acc));
-  return tr;
+  return openRow(tr, () => openAccountDrawer(acc));
 }
 
 // openAccountDrawer shows the account detail drawer (overlay) with the

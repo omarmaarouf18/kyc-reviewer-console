@@ -42,7 +42,7 @@ async function signIn(role, overrides = {}) {
 
 const hiddenTabs = (env) => ['queue', 'accounts', 'jobs', 'reconciliation', 'subscriptions', 'services', 'tickets', 'payouts', 'audit', 'versions', 'notifications', 'team']
   .filter((n) => env.doc.getElementById(`tab-${n}-btn`).hidden);
-const buttons = (env, selector) => env.doc.querySelectorAll(selector).map((tr) => tr.querySelectorAll('button').map((b) => b.textContent));
+const buttons = (env, selector) => env.doc.querySelectorAll(selector).map((tr) => tr.querySelectorAll('.row-actions button').map((b) => b.textContent));
 
 test('the navigation shows only the pages of the level', async () => {
   for (const [role, hidden] of [

@@ -14,7 +14,7 @@ import { askApproval, askText } from '../core/approvals.js';
 import { can } from '../core/roles.js';
 import state from '../core/state.js';
 import { openDialog, closeDialog, confirmWithReason } from '../core/ui/dialog.js';
-import { changePage, rowActions, tableController, tableRow } from '../core/ui/table.js';
+import { changePage, rowActions, tableController, tableRow, openRow, rowName } from '../core/ui/table.js';
 
 addTranslations('jobs', {
   ar: {
@@ -354,10 +354,10 @@ export async function loadJobs() {
 function jobRow(job) {
   const recipient = job.recipient || {};
   const price = job.agreed_price ?? job.suggested_price;
-  return tableRow(
+  const tr = tableRow(
     idTag(job.id),
     [statusBadge(job.status), job.sub_status ? el('div', 'muted small', label('subStatus', job.sub_status)) : null],
-    entity(job.customer_name || '—', idTag(job.user_id || job.customer_id)),
+    entity(rowName(job.customer_name || '—'), idTag(job.user_id || job.customer_id)),
     entity(recipient.name || '—', recipient.phone ? el('code', 'nowrap', recipient.phone) : null),
     el('strong', 'nowrap', price === undefined || price === null ? '—' : formatMoney(price)),
     paymentText(job.payment_method),
@@ -367,6 +367,7 @@ function jobRow(job) {
       CANCELLABLE.has(job.status) && [askText(t('jobs.detail.cancelJob'), canCancel(job)), 'danger', () => openJobCancelDialog(job)],
     ),
   );
+  return openRow(tr, () => openJobDetail(job.id));
 }
 
 // openJobDetail loads the full job model and fills the detail dialog.

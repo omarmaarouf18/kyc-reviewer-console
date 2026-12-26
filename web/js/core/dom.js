@@ -23,11 +23,13 @@ export function idTag(id) {
   return id ? el('code', 'id-tag', id) : el('span', 'muted', '—');
 }
 
-// entity builds the first cell of a row: the name people know, and the id or
-// contact under it.
+// entity builds the first cell of a row: the name people know (a text or a
+// button), and the id or contact under it.
 export function entity(name, ...details) {
   const box = el('div', 'entity');
-  box.appendChild(el('strong', '', name));
+  const title = el('strong');
+  title.append(name);
+  box.appendChild(title);
   const line = el('div', 'entity-line');
   for (const d of details) {
     if (!d) continue;

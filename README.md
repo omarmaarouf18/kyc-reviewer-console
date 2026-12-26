@@ -116,8 +116,11 @@ Deploy the container on the same compose network (`saas-net`) so downstream serv
 ### Look and layout rules
 
 - **Colour**: navy carries the frame (sidebar, sign-in). Gold means "yours to act on": the open page, the counters and the one main action of a view. Everything else is neutral, and status badges keep their own colours. All colours are tokens at the top of `style.css`, in a light and a dark set.
-- **Frame**: the sidebar groups the pages (customer service, review, money, system). The top bar holds the search (accounts, jobs or tickets), the notices, language, theme and sign-out. Below 60rem the sidebar becomes a drawer.
-- **Tables**: build rows with `tableRow()` and `rowActions()` (`core/ui/table.js`), and name things with `entity()` and `idTag()` (`core/dom.js`): the name first, the id small below it. A click on an id copies it in full. Below 44rem each row turns into a card that takes its labels from the column titles.
+- **Frame**: the sidebar groups the pages (customer service, review, money, system). The top bar holds the search (accounts, jobs or tickets), the notices, language, theme and sign-out. Between 60rem and 80rem the sidebar shows icons only, so the tables keep their full width.
+- **Tables**: build rows with `tableRow()` and `rowActions()` (`core/ui/table.js`), and name things with `entity()` and `idTag()` (`core/dom.js`): the name first, the id small below it. A click on an id copies it in full.
+- **Phone (60rem and below)**: its own layout, not a narrower laptop. A bar at the bottom opens the daily pages, and "More" opens the rest with language, theme and sign-out. Details cover the screen, and dialogs are sheets from the bottom. Filters after the first one fold behind a button.
+- **Cards on a phone**: every `<th>` names the place of its column on the card with `data-slot`: `title`, `status` or `when` (top corner), `pair` (half a line), `wide`, `more`, `actions`, or `none` when the details show it. `web/phone_test.js` fails for a column without one.
+- **Rows that open**: use `openRow()` with a `rowName()` button, so a tap anywhere and the keyboard both work.
 - **People**: show staff with `staffTag(id)` (`core/staff.js`), which gives the name when the reviewer may read the staff list and the id otherwise.
 - **Filters**: a list reloads as soon as a select or a date changes; text fields wait for Enter or the search button.
 
