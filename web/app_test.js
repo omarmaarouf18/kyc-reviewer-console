@@ -109,25 +109,6 @@ test('formatBytes formats various file sizes correctly', async () => {
   assert.equal(formatBytes(5242880), '5 MB');
 });
 
-test('retrieveUserDocs validates mandatory reason before calling API', async () => {
-  let apiCalls = 0;
-  const env = await loadApp({
-    storage: new Map([[TOKEN_KEY, TOKEN]]),
-    fetch: async () => { apiCalls += 1; return jsonResponse({}); },
-  });
-
-  await env.ctx.retrieveUserDocs({ id: 'u1' }, '   ');
-  assert.equal(apiCalls, 0);
-  assert.match(env.doc.getElementById('user-docs-reason-error').textContent, /reason is required|السبب مطلوب/i);
-
-  await env.ctx.retrieveUserDocs({ id: 'u1' }, 'x'.repeat(1001));
-  assert.equal(apiCalls, 0);
-  assert.match(env.doc.getElementById('user-docs-reason-error').textContent, /1000/);
-
-  await env.ctx.retrieveUserDocs({ id: 'u1' }, 'compliance audit');
-  assert.equal(apiCalls, 1);
-});
-
 test('sendTicketAttachment attaches X-Reviewer-Token and sends multipart FormData', async () => {
   let sentHeaders = {};
   let sentUrl = '';

@@ -1,9 +1,9 @@
 // Asking someone else for an action (saas-core ADR-0033, ADMIN_API § 15).
 //
-// Support sees the management actions as "ask for" buttons: they send a
-// request to the approvals page instead of doing the action. An admin's
-// action that takes two admins becomes a request by itself; the service says
-// so with `approval_required`.
+// Support, and a custom role that may ask, see the management actions as "ask
+// for" buttons: they send a request to the approvals page instead of doing the
+// action. An admin's action that takes two admins becomes a request by itself;
+// the service says so with `approval_required`.
 
 import { api, readError } from './api.js';
 import { addTranslations, t } from './i18n.js';
@@ -102,9 +102,13 @@ const REQUESTS = [
 // requestLabel names a requested action; an unknown one keeps its own name.
 export const requestLabel = (action) => (REQUESTS.includes(action) ? t(`ask.action.${action}`) : String(action));
 
-// askText is the label of a management action: its own text for a manager,
-// "ask for" it for support.
-export const askText = (text, allowed = can('manager')) => (allowed ? text : t('ask.button', { action: text }));
+// askText is the label of an action: its own text for who may do it, "ask for"
+// it for the others.
+export const askText = (text, allowed) => (allowed ? text : t('ask.button', { action: text }));
+
+// orAsk is an action for rowActions: as it is for who may do it, as a request
+// for who may ask, and nothing for the others.
+export const orAsk = (allowed, [text, kind, onClick]) => (allowed || can('approvals.request')) && [askText(text, allowed), kind, onClick];
 
 // askApproval opens the request dialog. action is the audit name and params
 // what the action needs besides its target and a reason; extra is a node with

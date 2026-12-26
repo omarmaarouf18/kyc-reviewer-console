@@ -115,26 +115,13 @@ test('the second admin sees the message and its audience, and sends exactly it',
   ]);
 });
 
-test('the second admin gets the token of the admin they approve, once', async () => {
+test('a request to make an admin cannot be done from the console', async () => {
   const { env, $, writes } = await signIn('admin', {
     approvals: [request({ action: 'team.add', level: 'admin', target_type: 'reviewer', target_id: 'nour', params: { id: 'nour', name: 'Nour', role: 'admin' } })],
-    answers: { '/api/team': () => jsonResponse({ member: { id: 'nour', name: 'Nour' }, token: 'rev-secret' }, 201) },
   });
   await click(env, 'Approve and do it');
-  await submit($('approve-request-dialog'));
-  assert.deepEqual(writes(), [['/api/team', { id: 'nour', name: 'Nour', role: 'admin', reason: 'fraud', confirm_id: 'nour', approval_id: 'apr-1' }]]);
-  assert.match($('team-token-dialog').textContent, /rev-secret/);
-});
-
-test('an action that waits for a second admin says so and shows no token', async () => {
-  const waits = () => jsonResponse({ code: 'approval_required', error: 'approval_required', request_id: 'apr-9' }, 409);
-  const { env, $ } = await signIn('admin', { answers: { '/api/team/rana/role': waits } });
-  env.ctx.openRoleDialog({ id: 'rana', name: 'Rana', role: 'support' });
-  $('team-role-dialog-reason').value = 'promoted';
-  await submit($('team-role-dialog'));
-  assert.equal($('team-role-dialog').open, false);
-  assert.match(env.doc.body.textContent, /another admin has to approve/);
-  assert.doesNotMatch(env.doc.body.textContent, /The level was changed/);
+  assert.equal($('approve-request-dialog'), null);
+  assert.deepEqual(writes(), []);
 });
 
 test('rejecting needs a reason', async () => {

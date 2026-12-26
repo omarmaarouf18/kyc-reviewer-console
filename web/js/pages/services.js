@@ -8,12 +8,17 @@
 import { api, isUnauthorized, readError } from '../core/api.js';
 import { badge, el, entity, hide, idTag, note, show } from '../core/dom.js';
 import { addTranslations, t } from '../core/i18n.js';
-import { askApproval, askText } from '../core/approvals.js';
+import { askApproval, orAsk } from '../core/approvals.js';
+import { filterFromLink } from '../core/filters.js';
+import { formatMoney } from '../core/format.js';
+import { label } from '../core/labels.js';
+import { loadPeople, person } from '../core/links.js';
 import { can } from '../core/roles.js';
+import * as router from '../core/router.js';
 import { loadStaff, staffName } from '../core/staff.js';
 import state from '../core/state.js';
 import { openDialog, closeDialog } from '../core/ui/dialog.js';
-import { changePage, rowActions, tableController, tableRow } from '../core/ui/table.js';
+import { changePage, openRow, rowActions, rowName, tableController, tableRow } from '../core/ui/table.js';
 
 addTranslations('services', {
   ar: {
@@ -31,14 +36,14 @@ addTranslations('services', {
     col: {
       service: 'الخدمة',
       tenant: 'المالك',
+      kind: 'النوع والسعر',
       photo: 'الصورة',
       status: 'الظهور',
       action: 'إجراء',
     },
+    price: '{base} و{km} للكيلو',
     visible: 'ظاهرة',
     hidden: 'مخفية',
-    noPhoto: 'لا',
-    viewPhoto: 'عرض الصورة',
     hiddenBy: 'أخفاها',
     hide: 'إخفاء الخدمة',
     unhide: 'إعادة الظهور',
@@ -70,14 +75,14 @@ addTranslations('services', {
     col: {
       service: 'Service',
       tenant: 'Tenant',
+      kind: 'Type and price',
       photo: 'Photo',
       status: 'Visibility',
       action: 'Action',
     },
+    price: '{base} and {km} per km',
     visible: 'Visible',
     hidden: 'Hidden',
-    noPhoto: 'No',
-    viewPhoto: 'View photo',
     hiddenBy: 'Hidden by',
     hide: 'Hide service',
     unhide: 'Unhide service',
@@ -103,6 +108,12 @@ const ACTIONS = {
   photo: { title: 'services.action.photoTitle', audit: 'service.photo_remove', endpoint: (id) => `/api/services/${encodeURIComponent(id)}/photo/remove` },
 };
 
+// showServices is the page; #/services?tenant= lists those of one owner.
+export function showServices(params) {
+  if (filterFromLink('services', params, { tenant: 'services-tenant-input' })) applyServiceFilters({ load: false });
+  return loadServices();
+}
+
 export async function loadServices() {
   hide(document.getElementById('services-error'));
 
@@ -121,7 +132,7 @@ export async function loadServices() {
     const res = await api(`/api/services?${params.toString()}`);
     if (!res.ok) throw new Error(`services request failed (${res.status})`);
     data = await res.json();
-    await loadStaff();
+    await Promise.all([loadStaff(), loadPeople((data.services || []).map((s) => s.tenant_id))]);
   } catch (e) {
     if (isUnauthorized(e)) return;
     const err = document.getElementById('services-error');
@@ -154,41 +165,45 @@ export async function loadServices() {
   table.updatePagination({ items: services.length, total: st.total, page: st.page, limit: st.limit });
 }
 
+// serviceStatus is a service's standing: closed when its owner is leaving.
+export function serviceStatus(service) {
+  const status = service.is_hidden ? 'hidden' : service.owner_closed ? 'closed' : 'visible';
+  return { text: t(`label.service.${status}`), className: status === 'visible' ? 'badge-active' : 'badge-suspended' };
+}
+
+export function visibilityAction(service) {
+  return orAsk(can('services.moderate'), service.is_hidden
+    ? [t('services.unhide'), 'secondary', () => openServiceAction(service, 'unhide')]
+    : [t('services.hide'), 'danger', () => openServiceAction(service, 'hide')]);
+}
+
+export const removePhotoAction = (service) =>
+  orAsk(can('services.moderate'), [t('services.removePhoto'), 'danger', () => openServiceAction(service, 'photo')]);
+
 function serviceRow(service) {
-  // The photo lives in object storage; the console shows it as a link (the
-  // strict CSP only allows same-origin images).
-  let photo = el('span', 'muted', t('services.noPhoto'));
-  if (service.photo_url) {
-    photo = el('a', '', t('services.viewPhoto'));
-    photo.href = service.photo_url;
-    photo.target = '_blank';
-    photo.rel = 'noopener noreferrer';
-    photo.title = service.photo_url;
-  }
   const hidden = service.is_hidden;
-  return tableRow(
-    entity(service.name || '—', idTag(service.id)),
-    idTag(service.tenant_id),
-    photo,
+  const { text, className } = serviceStatus(service);
+  const tr = tableRow(
+    entity(rowName(service.name || '—'), idTag(service.id)),
+    person(service.tenant_id),
+    [label('category', service.category),
+      service.tenant_price_per_km || service.base_price || service.tenant_base_price
+        ? el('div', 'muted small', t('services.price', { base: formatMoney(service.tenant_base_price || service.base_price), km: formatMoney(service.tenant_price_per_km) })) : null],
     [
-      badge(hidden ? 'badge-suspended' : 'badge-active', t(hidden ? 'services.hidden' : 'services.visible')),
+      badge(className, text),
       hidden && service.hidden_reason ? note(service.hidden_reason) : null,
       hidden && service.hidden_by ? el('div', 'muted small', `${t('services.hiddenBy')}: ${staffName(service.hidden_by)}`) : null,
     ],
-    rowActions(
-      hidden
-        ? [askText(t('services.unhide')), '', () => openServiceAction(service, 'unhide')]
-        : [askText(t('services.hide')), 'danger', () => openServiceAction(service, 'hide')],
-      service.photo_url && [askText(t('services.removePhoto')), 'danger', () => openServiceAction(service, 'photo')],
-    ),
+    rowActions(visibilityAction(service)),
   );
+  return openRow(tr, () => router.navigate('service', new URLSearchParams({ id: service.id })));
 }
 
 // openServiceAction opens the shared moderation dialog for one action.
 export function openServiceAction(service, action) {
   const config = ACTIONS[action];
   if (!config || !service) return;
-  if (!can('manager')) {
+  if (!can('services.moderate')) {
     askApproval({ action: config.audit, targetId: service.id });
     return;
   }
@@ -241,7 +256,7 @@ export async function submitServiceAction() {
     state.servicesState.actionTarget = null;
     state.servicesState.actionKind = null;
     closeDialog('service-action-dialog');
-    loadServices();
+    router.render(); // the list or the service's page
   } catch (e) {
     if (isUnauthorized(e)) return;
     const err = document.getElementById('service-action-error');
@@ -283,12 +298,12 @@ export function wire() {
   if (submit) submit.addEventListener('click', submitServiceAction);
 }
 
-function applyServiceFilters() {
+function applyServiceFilters({ load = true } = {}) {
   const st = state.servicesState;
   st.tenantId = document.getElementById('services-tenant-input').value.trim();
   st.name = document.getElementById('services-name-input').value.trim();
   st.hasPhoto = document.getElementById('services-photo-filter').value;
   st.hidden = document.getElementById('services-hidden-filter').value;
   st.page = 1;
-  loadServices();
+  if (load) loadServices();
 }

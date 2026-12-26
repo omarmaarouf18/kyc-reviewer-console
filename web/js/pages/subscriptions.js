@@ -16,7 +16,8 @@ import { badge, el, entity, hide, idTag, note, setBadge, show } from '../core/do
 import { formatDate, formatDateTime } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
 import { label } from '../core/labels.js';
-import { askApproval, askText } from '../core/approvals.js';
+import { loadPeople, person } from '../core/links.js';
+import { askApproval, orAsk } from '../core/approvals.js';
 import { can } from '../core/roles.js';
 import { loadStaff, staffTag } from '../core/staff.js';
 import state from '../core/state.js';
@@ -226,14 +227,14 @@ function subscriptionQueueRow(s) {
   const names = [contact.name, company, contact.username && `@${contact.username}`].filter(Boolean);
   const hasContact = names.length || contact.email || contact.phone;
   return tableRow(
-    entity(s.tenant_name || s.tenant_id || '—', idTag(s.tenant_id)),
+    person(s.tenant_id, s.tenant_name || undefined),
     [badge(TIER_BADGES[s.tier] || 'badge-free', label('tier', s.requested_plan || s.tier || 'free')),
       s.status ? el('div', 'muted small', label('tier', s.status)) : null],
     el('span', 'nowrap', formatDateTime(s.requested_at)),
     hasContact
       ? entity(names.shift() || '—', ...names, contact.email, contact.phone ? el('code', 'nowrap', contact.phone) : null)
       : el('span', 'muted', '—'),
-    rowActions([askText(t('subscriptions.queue.activate')), '', () => openActivateSubDialog(s)]),
+    rowActions(orAsk(can('subscriptions.decide'), [t('subscriptions.queue.activate'), '', () => openActivateSubDialog(s)])),
   );
 }
 
@@ -281,7 +282,7 @@ export async function loadSubscriptions() {
     const res = await api(`/api/subscriptions?${params.toString()}`);
     if (!res.ok) throw new Error(`subscriptions request failed (${res.status})`);
     data = await res.json();
-    await loadStaff();
+    await Promise.all([loadStaff(), loadPeople((data.subscriptions || []).map((s) => s.tenant_id))]);
   } catch (e) {
     if (isUnauthorized(e)) return;
     const err = document.getElementById('subscriptions-error');
@@ -325,14 +326,14 @@ function subscriptionRow(s) {
   if (s.reason) notes.push(note(s.reason));
   const tier = s.tier || 'free';
   return tableRow(
-    [idTag(s.tenant_id), s.id ? idTag(s.id) : null],
+    [person(s.tenant_id), s.id ? idTag(s.id) : null],
     badge(TIER_BADGES[s.tier] || 'badge-free', label('tier', tier)),
     el('span', 'nowrap', formatDate(s.started_at)),
     el('span', 'nowrap', s.expires_at ? formatDate(s.expires_at) : t('subscriptions.noExpiry')),
     notes.length ? notes : el('span', 'muted', '—'),
     rowActions(
-      s.tier !== 'paid' && [askText(t('subscriptions.activate.submit')), '', () => openActivateSubDialog(s)],
-      (s.tier === 'paid' || s.tier === 'pending_payment') && [askText(t('subscriptions.revoke.submit')), 'danger', () => openRevokeSubDialog(s)],
+      s.tier !== 'paid' && orAsk(can('subscriptions.decide'), [t('subscriptions.activate.submit'), '', () => openActivateSubDialog(s)]),
+      (s.tier === 'paid' || s.tier === 'pending_payment') && orAsk(can('subscriptions.decide'), [t('subscriptions.revoke.submit'), 'danger', () => openRevokeSubDialog(s)]),
     ),
   );
 }
@@ -365,7 +366,7 @@ function askForSubscription(action, sub) {
 // subscription row.
 export function openActivateSubDialog(sub) {
   if (!sub) return;
-  if (!can('manager')) {
+  if (!can('subscriptions.decide')) {
     askForSubscription('subscription.activate', sub);
     return;
   }
@@ -440,7 +441,7 @@ export async function submitActivateSub() {
 
 export function openRevokeSubDialog(sub) {
   if (!sub) return;
-  if (!can('manager')) {
+  if (!can('subscriptions.decide')) {
     askForSubscription('subscription.revoke', sub);
     return;
   }
