@@ -78,6 +78,6 @@ approvals).
 
 1. **No Admin Capabilities in Consumer Binaries**: All administrative review, suspension, dispute override, tier activation, and ticket resolution surfaces live exclusively in this repository.
 2. **Internal Network Placement**: This console must remain deployed inside the private network (`saas-net`) with access to `INTERNAL_SERVICE_TOKEN`. It is never exposed directly via public gateway route rewrites.
-3. **No Self-Service Admin Provisioning**: The first admin is created on the server with saas-core's `cmd/onboard-reviewer`; admins add the rest on the Console team page. No public registration or self-service signup exists.
+3. **No Self-Service Admin Provisioning**: Admins are created only on the server with saas-core's `cmd/onboard-reviewer`; an admin adds the rest of the staff on the Console team page. No public registration or self-service signup exists.
 4. **Staff Levels**: support, manager and admin (saas-core ADR-0033). The services enforce them; admins manage the staff on the Console team page.
 
