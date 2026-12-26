@@ -12,8 +12,8 @@ disputes & reconciliation, subscriptions, support tickets, payout requests,
 the merged audit log, the app version policy and admin announcements).
 Implements the
 Support Agent Console deferred by saas-core ADR-0013, scoped per ADR-0021,
-ADR-0022, and ADR-0023, expanded to 6 tabs per commit `f5b7b6a` and
-rebuilt as a twelve-page ops console by CONSOLE-V2.
+ADR-0022, and ADR-0023, and rebuilt as a multi-page ops console by
+CONSOLE-V2. The README's Features section describes every page.
 
 - **Stack**: Go 1.26 (stdlib-only server) + vanilla HTML/JS/CSS UI.
 - **Deployment**: inside the internal network (same compose network as the
@@ -22,32 +22,37 @@ rebuilt as a twelve-page ops console by CONSOLE-V2.
   console injects the internal token server-side. Downstream services (`auth-service`,
   `user-service`, `chat-service`, `notification-service`, `api-gateway`) verify
   reviewer tokens via `GET /auth/reviewer/verify`.
-  Single permission level; no self-service reviewer onboarding.
+  Staff levels support, manager and admin, enforced by the services
+  (saas-core ADR-0033); no self-service reviewer onboarding.
 
 ## What Exists Today
 
 - `internal/config` — env config (`INTERNAL_SERVICE_TOKEN`, `AUTH_SERVICE_URL`,
   `USER_SERVICE_URL`, `CHAT_SERVICE_URL`, `NOTIFICATION_SERVICE_URL`,
   `GATEWAY_INTERNAL_URL`, `PORT`) with empty-secret fail-fast guard.
-- `internal/proxy` — proxy handlers for all 8 operational modules:
+- `internal/proxy` — proxy handlers, one group per page:
   1. KYC Queue & Review (`/api/queue`, `/api/review`, `/api/documents/view`)
   2. Accounts Directory & Suspensions (`/api/accounts`, `/api/accounts/suspend`, `/api/accounts/reactivate`)
   3. Disputes & Escrow Reconciliation (`/api/reconciliation/queue`, `/api/reconciliation/resolve`)
   4. Subscriptions Management (`/api/subscriptions`, `/api/subscriptions/activate`, `/api/subscriptions/revoke`)
-  5. Support Tickets (`/api/tickets`, `/api/tickets/resolve`, `/api/tickets/accept`, `/api/tickets/history`, `/api/chat/ws`)
+  5. Support Tickets (`/api/tickets`, `/api/tickets/resolve`, `/api/tickets/accept`, `/api/tickets/transfer`, `/api/tickets/history`, `/api/tickets/attachment`, `/api/chat/ws`)
   6. Payout Requests (`/api/payouts`, `/api/payouts/reject`): proxying to `user-service` (`/admin/payouts`, `/admin/payouts/reject`), with mandatory rejection reason (1–1000 chars) and wallet balance restoration.
   7. Audit Log (`/api/audit`): proxying to `auth-service` (`GET /admin/audit`, the merged fan-out of every service's `admin_audit` records with a per-source `ok`/`unavailable` map).
   8. App Version Policy (`/api/version`): proxying to the `api-gateway` over `GATEWAY_INTERNAL_URL` (`GET|PUT /admin/version`); the reason is validated locally (1-1000 chars) and the policy fields are forwarded untouched. The gateway only answers on the internal network and only with the internal-CA client certificate.
   9. Admin Announcements (`/api/notifications/send`, `/api/notifications/sends`, `/api/notifications/sends/{id}`): proxying to `notification-service` (`/admin/notifications/send`, `/admin/notifications/sends`, `/admin/notifications/sends/{id}`). The reason, the bilingual title/body, the deep link and the audience selection are validated locally (the service's own contract); the service owns the audience lookup, the fan-out, the idempotency replay and the 5-sends-per-hour rate limit.
+  10. Overview (`/api/overview`), Jobs (`/api/jobs`, `/api/jobs/{id}` and its cancel, reveal-phones and complete-stuck-cod actions) and Services (`/api/services` and its hide, unhide and photo/remove actions).
+  11. Console Team (`/api/team`, `internal/proxy/team.go`), Approval Requests (`/api/approvals`, `internal/proxy/approvals.go`), the staff list (`/api/staff`) and the signed-in reviewer (`/api/me`). The full route list is `apiRoutes` in `cmd/server/routes.go`.
   All destructive and override operations enforce local input validation (mandatory reasons, 1–1000 characters) before forwarding to upstream services.
 - `cmd/server` — HTTP server with timeouts, CR/LF-sanitized logging, static UI serving with revalidation (`Cache-Control: no-cache`), and route registration for all `/api/*` endpoints (`Cache-Control: no-store`).
 - `web/` — vanilla UI as native ES modules under `web/js/` (`web/index.html` wiring `web/js/boot.js`; `web/js/core/` incl. `theme.js` (light/dark, `console_theme`) and `i18n.js` (Arabic default/RTL, English, `console_lang`; header toggles); bundled IBM Plex Sans Arabic woff2 in `web/fonts/`; `web/style.css` is token-based (navy #0D1321, gold #FFC107; light/dark via `html[data-theme]`); no build step; `web/js/pages/overview.js` renders `GET /api/overview` counters, the landing page of the console; `web/js/pages/kyc.js` is the queue list + review side panel with keyboard shortcuts (arrows/j/k, Enter, a, r, Esc, ?); `web/js/pages/accounts.js` is the accounts list + account drawer; `web/js/pages/jobs.js` is the jobs search + detail dialog with cancel / complete-stuck-COD (`/api/jobs/{id}`); `web/js/pages/services.js` is the marketplace moderation list with hide / unhide / photo-removal actions; `web/js/pages/subscriptions.js` is queue-first (upgrade queue default, all subscriptions second view; activation posts `{tenant_id, subscription_id, duration_days}`); `web/js/pages/disputes.js`, `tickets.js` and `payouts.js` share the console UI kit (core/ui/table.js, core/ui/dialog.js, core/ui/toast.js) with AR/EN strings; `web/js/core/cod-banner.js` renders the shell-level stuck-COD banner (overview `stuck_cod_jobs`); `web/js/pages/audit.js` is the merged audit viewer (filters by actor/action/target/date plus the per-source status strip); `web/js/pages/versions.js` shows the app version policy card and its update dialog (`PUT /api/version`, mandatory reason); `web/js/pages/notifications.js` is the announcement composer (audience/title/body/deep link/reason, dry run, test user, confirmed audience size, idempotency key) plus the send history and its detail dialog; `core/i18n.js` flattens nested translation groups into dotted keys) with tab-scoped session auth, search toolbars, status filters, pagination controls, dynamic badge counters, and action dialog modals.
 - CI: `.github/workflows/ci.yml` (gofmt, build, vet, test, web tests, gosec);
   `.github/workflows/contract-sync.yml` responding to saas-core's `reviewer-api-contract` repository_dispatch.
 - `scripts/smoke.mjs` — dependency-free browser smoke test (real Go binary + stub upstream + headless Chrome over CDP): 24 checks, writes `docs/screens/console-ar-light.png` and `docs/screens/console-en-dark.png`.
-- `docs/worklog/` — `CONSOLE-SEC.md` (the hardening pass), `CONSOLE-V2.md` (the rebuild), and `CONSOLE-CACHE.md` (static revalidation and strong ETags).
+- `docs/worklog/` — one file per task: `CONSOLE-SEC.md` (the hardening pass), `CONSOLE-V2.md` (the rebuild), `CONSOLE-CACHE.md` (static revalidation and strong ETags), `CONSOLE-LEVELS.md` (staff levels), `CONSOLE-TEAM.md`, `CONSOLE-APPROVALS.md` and `CONSOLE-ARABIC.md`.
 
 ## Recent Changes
+
+Each entry describes the console as it was when the change was made.
 
 ### CONSOLE-FIX-1: misplaced pages and wrong actions
 
