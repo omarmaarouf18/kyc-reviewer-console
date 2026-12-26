@@ -70,9 +70,9 @@ The build log, the endpoint differences against saas-core's `ADMIN_API.md` and t
 
 ### Local development
 
-```bash
-go 1.26+
+Needs Go 1.26 or newer.
 
+```bash
 export INTERNAL_SERVICE_TOKEN=<internal token>   # required, fail-fast if empty
 export AUTH_SERVICE_URL=http://localhost:3002    # default: https://auth-service:3002
 export USER_SERVICE_URL=http://localhost:3003    # default: https://user-service:3003
@@ -106,7 +106,7 @@ docker run --rm -p 8090:8090 \
 
 Deploy the container on the same compose network (`saas-net`) so downstream services resolve internally.
 
-## Features (6 Core Modules — Expanded per commit f5b7b6a)
+## Features
 
 > CONSOLE-V2 rebuild: the console is a native ES module app (no build
 > step) with fourteen pages, plus one for a single account and one for a single service, that share one UI kit (table controller with
@@ -168,9 +168,9 @@ Deploy the container on the same compose network (`saas-net`) so downstream serv
    - Only the assignee can open a ticket's chat. A dropped chat connection comes back by itself.
 8. **Payout Requests** (`/api/payouts`, `/api/payouts/reject`, `/api/payouts/reveal-account`):
    - The payout account is masked; an admin reveals it with a reason (audited as `payout.account_reveal`).
-   - Review pending courier and business owner payout requests.
-   - Status filtering (`pending`, `completed`, `rejected`) and pagination.
-   - Payout rejection with mandatory reason (1–1000 chars), proxying to `user-service` (`POST /admin/payouts/reject`) to perform atomic Compare-and-Swap (CAS) state transition from `pending` to `rejected` and automatically restore the user's withdrawable wallet balance (authorized via commit `f5b7b6a`).
+   - Review business owners' payout requests.
+   - Status filtering (`requested`, `approved`, `paid`, `rejected`) and pagination.
+   - Payout rejection with mandatory reason (1–1000 chars), proxying to `user-service` (`POST /admin/payouts/reject`) to perform atomic Compare-and-Swap (CAS) state transition from `requested` to `rejected` and return the amount to the owner's wallet. No notification is sent.
 9. **Audit Log Viewer** (`/api/audit` → auth-service `GET /admin/audit`):
    - One merged, newest-first view of every service's `admin_audit` records (auth, user, chat, notification, gateway).
    - Filters by reviewer (`actor_id`; a known name is turned into its id), action, target id and date range; every field is rendered as text.
