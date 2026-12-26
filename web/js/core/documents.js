@@ -1,5 +1,5 @@
 // Uploaded documents and photos. They open by themselves, small, wherever they
-// belong; a click shows one whole in a new tab.
+// belong; a click shows one whole in the viewer, over the page.
 //
 // The browser gets them through the console with the reviewer's token, so they
 // become blob: URLs here. Those of a page are freed when it is left.
@@ -7,6 +7,7 @@
 import { api, isUnauthorized } from './api.js';
 import { el } from './dom.js';
 import { addTranslations, t } from './i18n.js';
+import { openViewer } from './ui/viewer.js';
 
 addTranslations('docs', {
   ar: {
@@ -60,19 +61,20 @@ function viewPath(signedUrl) {
 // documentTiles shows [name, path] files side by side, each loading by itself.
 export function documentTiles(files) {
   const box = el('div', 'doc-tiles');
-  for (const [name, path] of files) box.appendChild(tile(t(`docs.${name}`), path));
+  const group = []; // in their order on the page, a gap while one loads
+  files.forEach(([name, path], i) => box.appendChild(tile(t(`docs.${name}`), path, group, i)));
   return box;
 }
 
-function tile(name, path) {
+function tile(name, path, group, i) {
   const figure = el('figure', 'doc-tile');
   const frame = el('div', 'doc-frame muted small', t('docs.loading'));
   figure.append(frame, el('figcaption', '', name));
-  fillFrame(frame, name, path);
+  fillFrame(frame, name, path, group, i);
   return figure;
 }
 
-async function fillFrame(frame, name, path) {
+async function fillFrame(frame, name, path, group, i) {
   let blob;
   try {
     const res = await api(path);
@@ -87,7 +89,11 @@ async function fillFrame(frame, name, path) {
   const open = el('button', 'doc-open');
   open.type = 'button';
   open.title = t('docs.enlarge', { name });
-  open.addEventListener('click', () => window.open(url, '_blank', 'noopener'));
+  group[i] = { name, type: blob.type, url };
+  open.addEventListener('click', () => {
+    const files = group.filter(Boolean);
+    openViewer(files, files.indexOf(group[i]));
+  });
   if (IMAGES.includes(blob.type)) {
     const img = el('img');
     img.alt = name;

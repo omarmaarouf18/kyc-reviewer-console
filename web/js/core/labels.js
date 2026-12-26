@@ -207,6 +207,14 @@ export function actionLabel(action) {
   return ACTIONS.includes(action) ? t(`label.action.${action}`) : String(action);
 }
 
+// verificationOf is the state of a business's or courier's documents. A
+// customer has no verification, so there is nothing to show for one.
+export function verificationOf(account) {
+  if (account.role === 'owner') return { status: account.kyc_status };
+  if (account.role === 'employee') return { status: account.kye_status };
+  return null;
+}
+
 // verificationLabel names a KYC or KYE status.
 export function verificationLabel(status) {
   if (status === 'approved' || status === 'rejected') return t(`label.verification.${status}`);

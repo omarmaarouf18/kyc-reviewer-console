@@ -2,6 +2,7 @@
 // one import. web/js/app.js has NO side effects and no boot-time DOM work;
 // the browser entry with the side effects is web/js/main.js.
 
+export * from './pages/trends.js';
 export * from './pages/overview.js';
 export * from './pages/kyc.js';
 export * from './pages/accounts.js';
@@ -26,6 +27,7 @@ export * from './core/links.js';
 export * from './core/pages.js';
 export * from './core/permissions.js';
 export * from './core/ui/profile.js';
+export * from './core/ui/viewer.js';
 export * from './core/format.js';
 export * from './core/api.js';
 export * from './core/i18n.js';

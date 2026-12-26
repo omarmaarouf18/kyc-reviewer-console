@@ -27,6 +27,7 @@ func apiRoutes(p *proxy.ReviewerProxy) []route {
 	post := []string{http.MethodPost}
 	return []route{
 		{"/api/overview", get, p.Overview},
+		{"/api/overview/trends", get, p.OverviewTrends},
 		{"/api/services", get, p.Services},
 		{"/api/services/{id}", get, p.Service},
 		{"/api/services/{id}/photo", get, p.ServicePhoto},
@@ -148,6 +149,7 @@ var staticFiles = map[string]string{
 	"/js/core/ui/dialog.js":      "js/core/ui/dialog.js",
 	"/js/core/ui/ids.js":         "js/core/ui/ids.js",
 	"/js/core/ui/profile.js":     "js/core/ui/profile.js",
+	"/js/core/ui/viewer.js":      "js/core/ui/viewer.js",
 	"/js/core/ui/search.js":      "js/core/ui/search.js",
 	"/js/core/ui/table.js":       "js/core/ui/table.js",
 	"/js/core/ui/toast.js":       "js/core/ui/toast.js",
@@ -163,6 +165,7 @@ var staticFiles = map[string]string{
 	"/js/pages/services.js":      "js/pages/services.js",
 	"/js/pages/service.js":       "js/pages/service.js",
 	"/js/pages/audit.js":         "js/pages/audit.js",
+	"/js/pages/trends.js":        "js/pages/trends.js",
 	"/js/pages/versions.js":      "js/pages/versions.js",
 	"/js/pages/notifications.js": "js/pages/notifications.js",
 	"/js/pages/team.js":          "js/pages/team.js",
@@ -245,6 +248,7 @@ func contentSecurityPolicy(r *http.Request) string {
 		"font-src 'self'",
 		"img-src 'self' blob: data:",
 		"connect-src " + connect,
+		"frame-src blob:", // the PDF files of the viewer
 		"object-src 'none'",
 		"frame-ancestors 'none'",
 		"base-uri 'none'",

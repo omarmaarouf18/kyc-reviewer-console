@@ -1,5 +1,5 @@
 // Overview (ADMIN_API § 2): what waits for someone now, then the figures of
-// the day. The counts come from GET /admin/overview via the console proxy; a
+// the day and, from trends.js, how the week compares. The counts come from GET /admin/overview via the console proxy; a
 // figure whose backend failed arrives as the string "unavailable" and the
 // response stays 200.
 
@@ -15,6 +15,7 @@ import { markUpdated } from '../core/ui/table.js';
 import * as jobs from './jobs.js';
 import * as payouts from './payouts.js';
 import * as tickets from './tickets.js';
+import { readTrends, trendPanels, waitingSince } from './trends.js';
 
 addTranslations('overview', {
   ar: {
@@ -142,7 +143,7 @@ function panel(title, className = '') {
   return box;
 }
 
-function queuePanel(data) {
+function queuePanel(data, ticketsHint) {
   const box = panel(t('overview.waiting'), 'work-queue');
   const mine = QUEUE.filter((q) => !q.needs || can(q.needs));
   const waiting = mine.filter((q) => data[q.key] !== 0 && data[q.key] !== undefined);
@@ -155,7 +156,7 @@ function queuePanel(data) {
     btn.addEventListener('click', q.open);
     const text = el('span', 'work-text');
     text.appendChild(el('span', 'work-name', t(`overview.${q.text}`)));
-    text.appendChild(el('span', 'muted', t(`overview.${q.text}Hint`)));
+    text.appendChild(el('span', 'muted', (q.key === 'open_tickets' && ticketsHint) || t(`overview.${q.text}Hint`)));
     btn.append(valueNode(data[q.key]), text, icon('chevron'));
     item.appendChild(btn);
     list.appendChild(item);
@@ -199,10 +200,12 @@ function jobsPanel(today) {
   return box;
 }
 
-function figuresPanel(data) {
+// figuresPanel leaves out what the comparisons already show.
+function figuresPanel(data, compared) {
   const box = panel(t('overview.figures'));
   const rows = el('dl', 'figure-rows');
   for (const [key, name] of FIGURES) {
+    if (compared && key === 'new_accounts_7d') continue;
     const value = el('dd');
     value.dataset.testid = `overview-${key}`;
     value.appendChild(valueNode(data[key]));
@@ -227,11 +230,14 @@ export async function loadOverview() {
   hide(errEl);
 
   let data;
+  let trends;
   try {
-    const [res, asked, requested] = await Promise.all([
+    let res, asked, requested;
+    [res, asked, requested, trends] = await Promise.all([
       api('/api/overview'),
       waitingTotal('/api/approvals?status=pending&page=1&limit=1'),
       can('money.view') ? waitingTotal('/api/payouts?status=requested&page=1&limit=1') : undefined,
+      readTrends(),
     ]);
     if (!res.ok) throw new Error(`overview request failed (${res.status})`);
     data = await res.json();
@@ -243,6 +249,7 @@ export async function loadOverview() {
     return;
   }
 
+  const { week, main: compared, side: shares } = await trendPanels(trends);
   const grid = document.getElementById('overview-grid');
   if (!grid) return;
   grid.textContent = '';
@@ -261,8 +268,10 @@ export async function loadOverview() {
 
   const today = data.jobs_today && typeof data.jobs_today === 'object' && !Array.isArray(data.jobs_today) ? data.jobs_today : {};
   const side = el('div', 'overview-side');
-  side.append(jobsPanel(today), figuresPanel(data));
-  grid.append(queuePanel(data), side);
+  side.append(jobsPanel(today), ...shares, figuresPanel(data, typeof trends?.accounts === 'object'));
+  const main = el('div', 'overview-main');
+  main.append(queuePanel(data, waitingSince(trends)), ...compared);
+  grid.append(...week, main, side);
 }
 
 export function wire() {

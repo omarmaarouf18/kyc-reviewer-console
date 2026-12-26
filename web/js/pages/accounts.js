@@ -6,7 +6,7 @@ import { api, isUnauthorized, readError } from '../core/api.js';
 import { badge, el, entity, hide, idTag, note, show, verificationBadgeClass } from '../core/dom.js';
 import { formatDate } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
-import { label, verificationLabel } from '../core/labels.js';
+import { label, verificationLabel, verificationOf } from '../core/labels.js';
 import { askApproval, orAsk } from '../core/approvals.js';
 import { rememberPeople } from '../core/links.js';
 import { can } from '../core/roles.js';
@@ -151,11 +151,11 @@ export async function loadAccounts() {
 
 function accountRow(acc) {
   const suspended = isSuspended(acc);
-  const verification = acc.kyc_status || acc.kye_status;
+  const verification = verificationOf(acc);
   const tr = tableRow(
     entity(rowName(acc.username || t('accounts.noName')), acc.email, idTag(acc.id)),
     label('role', acc.role),
-    verification ? badge(verificationBadgeClass(verification), verificationLabel(verification)) : el('span', 'muted', verificationLabel(verification)),
+    verification && badge(verificationBadgeClass(verification.status), verificationLabel(verification.status)),
     [
       badge(suspended ? 'badge-suspended' : 'badge-active', t(suspended ? 'label.account.suspended' : 'label.account.active')),
       suspended && acc.suspension_reason ? note(acc.suspension_reason) : null,

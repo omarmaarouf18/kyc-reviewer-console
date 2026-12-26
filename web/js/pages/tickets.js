@@ -11,6 +11,7 @@ import { can, isMe } from '../core/roles.js';
 import { loadStaff, staffName, staffTag } from '../core/staff.js';
 import state from '../core/state.js';
 import { safeBlobUrl } from '../core/documents.js';
+import { openViewer } from '../core/ui/viewer.js';
 import { filterFromLink } from '../core/filters.js';
 import { accountLink, jobLink, loadPeople, person } from '../core/links.js';
 import { confirmWithReason, openDialog, closeDialog } from '../core/ui/dialog.js';
@@ -732,7 +733,7 @@ export function appendChatMessage(msg) {
       img.className = 'attachment-img';
       img.alt = msg.attachment_name || t('tickets.chat.image');
       img.title = t('tickets.chat.openImage');
-      img.addEventListener('click', () => openAttachment(msg.attachment_url));
+      img.addEventListener('click', () => openAttachment(msg.attachment_url, img.alt));
       (async () => {
         try {
           const urlToken = new URL(msg.attachment_url, location.href).searchParams.get('token');
@@ -749,7 +750,7 @@ export function appendChatMessage(msg) {
       docBtn.className = 'attachment-doc';
       const sizeStr = msg.attachment_size ? ` (${formatBytes(msg.attachment_size)})` : '';
       docBtn.textContent = `${msg.attachment_name || t('tickets.chat.document')}${sizeStr}`;
-      docBtn.addEventListener('click', () => openAttachment(msg.attachment_url));
+      docBtn.addEventListener('click', () => openAttachment(msg.attachment_url, msg.attachment_name));
       attachContainer.appendChild(docBtn);
     }
     bubble.appendChild(attachContainer);
@@ -804,7 +805,8 @@ export async function refreshBadgeCounts() {
   }
 }
 
-export async function openAttachment(signedUrl) {
+// openAttachment shows an attachment in the viewer, over the chat.
+export async function openAttachment(signedUrl, name) {
   try {
     const token = new URL(signedUrl, location.href).searchParams.get('token');
     if (!token) {
@@ -816,9 +818,9 @@ export async function openAttachment(signedUrl) {
       toast(t('tickets.chat.attachmentFailed'), 'error');
       return;
     }
-    const url = safeBlobUrl(await res.blob());
-    window.open(url, '_blank', 'noopener');
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    const blob = await res.blob();
+    const url = safeBlobUrl(blob);
+    openViewer([{ name: name || t('tickets.chat.document'), type: blob.type, url }], 0, () => URL.revokeObjectURL(url));
   } catch (err) {
     if (isUnauthorized(err)) return;
     console.error('Failed to open attachment:', err);

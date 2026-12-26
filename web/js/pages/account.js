@@ -12,7 +12,7 @@ import { freeDocuments, documentSlots, documentTiles } from '../core/documents.j
 import { badge, el, hide, note, show, verificationBadgeClass } from '../core/dom.js';
 import { formatDate, formatDateTime, formatMoney, joinList } from '../core/format.js';
 import { addTranslations, languages, t } from '../core/i18n.js';
-import { label, verificationLabel } from '../core/labels.js';
+import { label, verificationLabel, verificationOf } from '../core/labels.js';
 import { accountLink, jobLink, loadPeople, rememberPeople, serviceLink } from '../core/links.js';
 import { permissionName } from '../core/permissions.js';
 import { can } from '../core/roles.js';
@@ -230,11 +230,9 @@ async function getJSON(path) {
   return res.json();
 }
 
-const verificationOf = (a) => a.kyc_status || a.kye_status;
-
 function verificationBadge(a) {
-  const status = verificationOf(a);
-  return a.role === 'user' && !status ? null : badge(verificationBadgeClass(status), verificationLabel(status));
+  const verification = verificationOf(a);
+  return verification && badge(verificationBadgeClass(verification.status), verificationLabel(verification.status));
 }
 
 export function standingBadge(a) {
@@ -256,7 +254,7 @@ function head(a) {
 }
 
 async function documentsPanel(a) {
-  if (!can('documents.view') || (a.role === 'user' && !a.documents?.length)) return null;
+  if (!can('documents.view') || (!verificationOf(a) && !a.documents?.length)) return null;
   const parts = [];
   if (a.documents?.length) {
     const reason = encodeURIComponent(DOCUMENTS_REASON);
@@ -274,7 +272,7 @@ async function documentsPanel(a) {
       [t('account.review.reason'), a.review.rejection_reason],
     ));
   }
-  if (String(verificationOf(a) || '').startsWith('pending') && can('documents.decide')) {
+  if (String(verificationOf(a)?.status || '').startsWith('pending') && can('documents.decide')) {
     const open = el('a', 'profile-more', t('account.review.open'));
     open.href = `#/queue?id=${encodeURIComponent(a.id)}`;
     parts.push(open);
@@ -283,7 +281,7 @@ async function documentsPanel(a) {
 }
 
 export function personRecord(p) {
-  return [accountLink(p.id, p.username || p.email), el('span', 'muted small', label('role', p.role)), verificationBadge(p), standingBadge(p)];
+  return [accountLink(p.id, p.username || p.email), el('span', 'muted small', label('role', p.role)), verificationBadge(p), standingBadge(p)].filter(Boolean);
 }
 
 const peoplePanel = (people) => profilePanel(t('account.people'), records(people.map(personRecord), t('account.noPeople')));

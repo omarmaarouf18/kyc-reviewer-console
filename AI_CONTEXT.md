@@ -211,7 +211,8 @@ rebuilt as a twelve-page ops console by CONSOLE-V2.
   wraps every response with a strict CSP (`default-src 'self'; script-src
   'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'`
   plus `wss://<host>` — and `ws://<host>` on plain HTTP — for the chat
-  socket; `object-src 'none'; frame-ancestors 'none'; base-uri 'none';
+  socket; `frame-src blob:` (PDF files in the media viewer);
+  `object-src 'none'; frame-ancestors 'none'; base-uri 'none';
   form-action 'self'`), `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: no-referrer`, `Permissions-Policy` (camera, microphone,
   geolocation off), `X-Frame-Options: DENY`, and `Cache-Control: no-store`

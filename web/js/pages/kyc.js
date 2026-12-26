@@ -351,7 +351,7 @@ function ensurePanelForSelection(rows) {
 // is visible.
 export function onQueueShortcut(e) {
   const section = document.getElementById('queue-section');
-  if (!section || section.hidden) return;
+  if (!section || section.hidden || document.querySelector('dialog[open]')) return;
   const target = e.target || {};
   const tag = target.tagName || '';
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
