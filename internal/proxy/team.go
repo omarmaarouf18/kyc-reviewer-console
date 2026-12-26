@@ -32,6 +32,16 @@ func (p *ReviewerProxy) Team(w http.ResponseWriter, r *http.Request) {
 	p.teamChange(w, r, "/admin/team")
 }
 
+// Staff proxies GET /admin/staff: id, name and level of the staff who can
+// sign in, for managers choosing who a ticket goes to.
+func (p *ReviewerProxy) Staff(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, `{"error":"use GET"}`, http.StatusMethodNotAllowed)
+		return
+	}
+	p.forwardToService(w, r, p.authServiceURL, "/admin/staff")
+}
+
 // TeamRole proxies POST /admin/team/{id}/role.
 func (p *ReviewerProxy) TeamRole(w http.ResponseWriter, r *http.Request) {
 	p.teamMemberChange(w, r, "role")

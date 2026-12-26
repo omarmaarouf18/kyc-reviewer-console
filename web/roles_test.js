@@ -93,7 +93,7 @@ test('support resolves only its own tickets, a manager any ticket', async () => 
   const manager = await signIn('manager');
   await manager.env.ctx.loadTickets();
   [mine, other] = buttons(manager.env, '#tickets-table tbody tr');
-  assert.equal(other.length, 2);
+  assert.equal(other.length, 3, 'chat, resolve and transfer');
 });
 
 test('support cancels only a job no courier has taken', async () => {

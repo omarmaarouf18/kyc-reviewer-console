@@ -144,10 +144,12 @@ Deploy the container on the same compose network (`saas-net`) so downstream serv
    - A second view lists every subscription across all tiers (`pending_payment`, `free`, `paid`, `cancelled`) with its expiry and audit trail.
    - Plan revocation with mandatory reason (1–1000 chars) and audit logging.
    - The sidebar badge counts the upgrade queue, not the whole subscription table.
-7. **Support Tickets Inbox & Resolution** (`/api/tickets`, `/api/tickets/resolve`):
+7. **Support Tickets Inbox & Resolution** (`/api/tickets`, `/api/tickets/resolve`, `/api/tickets/transfer`, `/api/staff`):
    - Universal support ticket inbox across all tenants and customers.
    - Status filtering (`pending`, `assigned`, `resolved`) and search.
    - Resolve tickets with mandatory resolution note (1–1000 chars), releasing assigned agents.
+   - Managers transfer an open ticket to anyone who can sign in, themselves included, with a reason that goes to the audit log. The previous assignee loses the chat at once.
+   - Only the assignee can open a ticket's chat. A dropped chat connection comes back by itself.
 8. **Payout Requests** (`/api/payouts`, `/api/payouts/reject`, `/api/payouts/reveal-account`):
    - The payout account is masked; an admin reveals it with a reason (audited as `payout.account_reveal`).
    - Review pending courier and business owner payout requests.

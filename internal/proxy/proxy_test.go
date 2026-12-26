@@ -1680,11 +1680,13 @@ func TestReasonedActions_ValidateAndForward(t *testing.T) {
 			func(p *ReviewerProxy) http.HandlerFunc { return p.TeamStop }},
 		{"renew token", "rana", "/api/team/rana/token", `{"reason":"%s"}`, "/admin/team/rana/token",
 			func(p *ReviewerProxy) http.HandlerFunc { return p.TeamToken }},
+		{"transfer ticket", "", "/api/tickets/transfer", `{"ticket_id":"tkt-1","assignee_id":"rana","reason":"%s"}`, "/admin/tickets/transfer",
+			func(p *ReviewerProxy) http.HandlerFunc { return p.TransferTicket }},
 	} {
 		for reason, want := range map[string]int{"": 400, "  ": 400, long + "س": 400, long: 200} {
 			stub := &upstreamStub{t: t, statusCode: http.StatusOK, responseBytes: []byte(`{}`)}
 			upstream := httptest.NewServer(http.HandlerFunc(stub.handler))
-			p := NewWithServices("secret-internal-token", upstream.URL, upstream.URL, "https://chat-service", upstream.Client())
+			p := NewWithServices("secret-internal-token", upstream.URL, upstream.URL, upstream.URL, upstream.Client())
 			req := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(strings.Replace(tc.body, "%s", reason, 1)))
 			req.Header.Set("X-Reviewer-Token", "tok")
 			req.SetPathValue("id", tc.id)
