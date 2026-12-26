@@ -59,7 +59,7 @@ test('the navigation shows only the pages of the level', async () => {
 
 test('the header names the level', async () => {
   const { env } = await signIn('manager');
-  assert.match(env.doc.getElementById('reviewer-identity').textContent, /^Rana · (manager|الإدارة)$/);
+  assert.match(env.doc.getElementById('reviewer-identity').textContent, /^Rana(manager|الإدارة)$/);
   const old = await signIn(undefined);
   assert.equal(old.env.doc.getElementById('reviewer-identity').textContent, 'Rana');
 });

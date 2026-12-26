@@ -14,13 +14,14 @@ import { formatDateTime } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
 import { openDialog, closeDialog } from '../core/ui/dialog.js';
 import { waitsForSecondAdmin } from '../core/approvals.js';
+import { markUpdated } from '../core/ui/table.js';
 import { toast } from '../core/ui/toast.js';
 
 addTranslations('versions', {
   ar: {
     title: 'إصدارات التطبيق',
     refresh: 'تحديث',
-    update: 'تحديث سياسة الإصدارات',
+    update: 'تعديل السياسة',
     loadFailed: 'فشل تحميل سياسة الإصدارات: {error}',
     unavailable: 'سياسة الإصدارات غير متاحة.',
     latest: 'أحدث إصدار',
@@ -57,14 +58,14 @@ addTranslations('versions', {
   en: {
     title: 'App versions',
     refresh: 'Refresh',
-    update: 'Update version policy',
+    update: 'Edit policy',
     loadFailed: 'Failed to load the version policy: {error}',
     unavailable: 'The version policy is unavailable.',
     latest: 'Latest version',
     minimum: 'Minimum supported version',
     enforce: 'Enforce minimum version',
     enforced: 'enforced',
-    notEnforced: 'not enforced',
+    notEnforced: 'Not enforced',
     download: 'Download URL',
     revision: 'Revision',
     updated: 'Updated',
@@ -121,6 +122,7 @@ export async function loadVersions() {
   const card = document.getElementById('versions-card');
   if (!card) return;
   card.textContent = '';
+  markUpdated(card);
 
   const grid = el('div', 'version-grid');
   const fields = [

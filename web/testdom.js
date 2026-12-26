@@ -309,6 +309,7 @@ class Document extends Element {
     this.parsedElements = [];
   }
   createElement(tag) { return new Element(this, tag); }
+  createElementNS(_, tag) { return new Element(this, tag); }
   createTextNode(data) { return new Text(this, String(data)); }
   getElementById(id) { return this.querySelector(`#${id}`); }
   get body() { return this.querySelector('body'); }

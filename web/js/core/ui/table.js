@@ -2,6 +2,7 @@
 // pagination controls. Keeps the calm-table look consistent across pages.
 
 import { el } from '../dom.js';
+import { formatTime } from '../format.js';
 import { t } from '../i18n.js';
 import '../labels.js';
 
@@ -29,6 +30,7 @@ export function tableController({ tbody, countText, pageInfo, prevBtn, nextBtn }
 
   function renderRows({ rows, colCount, emptyText, renderRow }) {
     clear();
+    markUpdated(tbody);
     if (rows.length === 0) {
       const tr = document.createElement('tr');
       const td = document.createElement('td');
@@ -40,6 +42,7 @@ export function tableController({ tbody, countText, pageInfo, prevBtn, nextBtn }
       return;
     }
     for (const row of rows) tbody.appendChild(renderRow(row));
+    labelCells(tbody);
   }
 
   // updatePagination refreshes the "Showing X of Y" text, page indicator and
@@ -53,6 +56,57 @@ export function tableController({ tbody, countText, pageInfo, prevBtn, nextBtn }
   }
 
   return { tbody, loadingRow, renderRows, updatePagination, clear };
+}
+
+// tableRow builds a row from its cells; a cell is a node, a text or a list.
+export function tableRow(...cells) {
+  const tr = document.createElement('tr');
+  for (const content of cells) {
+    const td = document.createElement('td');
+    for (const part of Array.isArray(content) ? content : [content]) {
+      if (part === null || part === undefined || part === false) continue;
+      td.appendChild(typeof part === 'string' ? document.createTextNode(part) : part);
+    }
+    tr.appendChild(td);
+  }
+  return tr;
+}
+
+// rowActions builds the last cell from [text, kind, onClick] entries. kind is
+// '' for the usual next step, 'secondary' or 'danger'.
+export function rowActions(...actions) {
+  const box = el('div', 'row-actions');
+  for (const action of actions) {
+    if (!action) continue;
+    const [text, kind, onClick] = action;
+    const btn = el('button', `btn-sm ${kind}`.trim(), text);
+    btn.type = 'button';
+    btn.addEventListener('click', (event) => {
+      event.stopPropagation?.(); // the row may open on a click too
+      onClick(btn);
+    });
+    box.appendChild(btn);
+  }
+  return box;
+}
+
+// labelCells copies each column title onto its cells: on a phone a row becomes
+// a card and every value needs its name beside it.
+export function labelCells(tbody) {
+  const table = tbody.parentNode;
+  if (!table) return;
+  const titles = Array.from(table.querySelectorAll('thead th'), (th) => th.textContent);
+  for (const tr of tbody.children) {
+    Array.from(tr.children).forEach((td, i) => { if (titles[i]) td.dataset.label = titles[i]; });
+  }
+}
+
+// markUpdated writes the load time in the header of the page around node.
+export function markUpdated(node) {
+  let section = node;
+  while (section && section.tagName !== 'SECTION') section = section.parentNode;
+  const stamp = section && section.querySelector('.updated-at');
+  if (stamp) stamp.textContent = t('label.updatedAt', { time: formatTime(Date.now()) });
 }
 
 // changePage handles Prev/Next clicks against a mutable { page, total }.

@@ -5,8 +5,9 @@
 // closes. It is never logged, stored or put in a toast.
 
 import { api, isUnauthorized, readError, tokenKey } from '../core/api.js';
-import { badge, el, show, hide } from '../core/dom.js';
+import { badge, el, entity, hide, idTag, show } from '../core/dom.js';
 import { formatDate } from '../core/format.js';
+import { setStaff, staffName } from '../core/staff.js';
 import { addTranslations, t } from '../core/i18n.js';
 import { waitsForSecondAdmin } from '../core/approvals.js';
 import { isMe } from '../core/roles.js';
@@ -153,8 +154,10 @@ export async function loadTeam() {
     const res = await api('/api/team');
     if (!res.ok) throw new Error(await readError(res, t('team.loadFailed')));
     const data = await res.json();
+    const team = Array.isArray(data.team) ? data.team : [];
+    setStaff(team);
     table.renderRows({
-      rows: Array.isArray(data.team) ? data.team : [],
+      rows: team,
       colCount: COLUMNS,
       emptyText: t('team.empty'),
       renderRow: memberRow,
@@ -182,7 +185,7 @@ function memberRow(m) {
   };
   const mine = isMe(m.id);
 
-  const who = [el('strong', '', mine ? `${nameOf(m)} (${t('team.you')})` : nameOf(m)), document.createElement('br'), el('code', 'id-tag', m.id)];
+  const who = [entity(mine ? `${nameOf(m)} (${t('team.you')})` : nameOf(m), idTag(m.id))];
   cell(...who);
   cell(el('span', '', roleText(m.role)));
 
@@ -190,7 +193,7 @@ function memberRow(m) {
   const accessNodes = [badge(ACCESS_BADGE[access], t(`team.access.${access}`))];
   if (access === 'stopped' && m.stopped_at) {
     const text = m.stopped_by ? 'team.stoppedBy' : 'team.stoppedAt';
-    accessNodes.push(el('div', 'muted small', t(text, { date: formatDate(m.stopped_at), by: m.stopped_by })));
+    accessNodes.push(el('div', 'muted small', t(text, { date: formatDate(m.stopped_at), by: staffName(m.stopped_by) })));
   }
   cell(...accessNodes);
 
@@ -198,7 +201,7 @@ function memberRow(m) {
   else cell(el('span', m.token_expires_at ? '' : 'muted small', m.token_expires_at ? formatDate(m.token_expires_at) : t('team.noDate')));
 
   const added = [el('span', '', formatDate(m.created_at))];
-  if (m.created_by) added.push(el('div', 'muted small', t('team.addedBy', { by: m.created_by })));
+  if (m.created_by) added.push(el('div', 'muted small', t('team.addedBy', { by: staffName(m.created_by) })));
   cell(...added);
 
   const actions = el('div', 'row-actions');

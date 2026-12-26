@@ -46,7 +46,7 @@ test('the list shows each member with the actions that apply to them', async () 
   assert.deepEqual(labels(rana), ['New token', 'Change level', 'Stop']);
   assert.match(rana.textContent, /Counts from the first sign-in/);
   assert.deepEqual(labels(old), ['Restore with a new token', 'Change level']);
-  assert.match(old.textContent, /Stopped 5 March 2026 by me/);
+  assert.match(old.textContent, /Stopped 5 March 2026 by Omar/);
 });
 
 test('adding a member shows the token once and leaves nothing behind', async () => {
@@ -129,9 +129,10 @@ test('the shell warns in the last two weeks of a token', async () => {
   near.env.main.initShell(); // the shell strings load at boot
   assert.equal(near.$('token-expiry-banner').hidden, false);
   near.env.doc.getElementById('lang-toggle-btn').click();
-  assert.match(near.$('token-expiry-banner').textContent, /Console team page|فريق الكونسول/);
+  assert.match(near.$('token-expiry-banner').textContent, /\d/);
+  assert.match(near.$('token-expiry-banner').title, /Console team page|فريق الكونسول/);
   const support = await signIn({ me: { role: 'support', token_expires_at: inDays(5) } });
-  assert.match(support.$('token-expiry-banner').textContent, /Ask an admin|اطلب من الأدمن/);
+  assert.match(support.$('token-expiry-banner').title, /Ask an admin|اطلب من الأدمن/);
 });
 
 test('an expired or stopped token says so on the sign-in page', async () => {

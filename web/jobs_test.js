@@ -163,7 +163,7 @@ test('the job detail reads the price, package and history the service sends', as
   await env.ctx.openJobDetail(JOB.id);
   const body = env.doc.getElementById('job-detail-body').textContent;
   assert.match(body, /90\.00 EGP/);
-  assert.match(body, /small · fragile/);
+  assert.match(body, /small, fragile/);
   assert.doesNotMatch(body, /\[object Object\]|NaN/);
   assert.match(env.doc.getElementById('job-detail-history').textContent, /2026/);
 });

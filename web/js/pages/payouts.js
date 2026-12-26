@@ -2,13 +2,13 @@
 // a mandatory reason (1-1000 chars).
 
 import { api, isUnauthorized, readError } from '../core/api.js';
-import { badge, el, show, hide } from '../core/dom.js';
-import { num, formatDateTime } from '../core/format.js';
+import { badge, el, hide, idTag, note, show } from '../core/dom.js';
+import { formatDateTime, formatMoney } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
 import { label } from '../core/labels.js';
 import { reviewerRole } from '../core/roles.js';
 import state from '../core/state.js';
-import { tableController, changePage } from '../core/ui/table.js';
+import { changePage, rowActions, tableController, tableRow } from '../core/ui/table.js';
 import { openDialog, closeDialog, confirmWithReason } from '../core/ui/dialog.js';
 import { toast } from '../core/ui/toast.js';
 import { refreshBadgeCounts } from './tickets.js';
@@ -23,7 +23,7 @@ addTranslations('payouts', {
     loadFailed: 'فشل تحميل طلبات الصرف: {error}',
     col: {
       id: 'معرف الطلب',
-      tenant: 'معرف التاجر',
+      tenant: 'التاجر',
       amount: 'المبلغ',
       method: 'الطريقة',
       status: 'الحالة',
@@ -31,7 +31,6 @@ addTranslations('payouts', {
       action: 'إجراء',
     },
     reject: 'رفض…',
-    rejectedReason: 'السبب: {reason}',
     reveal: {
       action: 'إظهار الحساب',
       title: 'إظهار بيانات حساب الصرف',
@@ -46,7 +45,7 @@ addTranslations('payouts', {
       title: 'رفض طلب الصرف',
       warning: 'المبلغ هيرجع لمحفظة التاجر.',
       placeholder: 'مثلاً: بيانات الحساب غلط',
-      target: 'طلب {id} • تاجر {tenant} • {amount} EGP',
+      target: 'طلب {id}، تاجر {tenant}، {amount}',
       reason: 'سبب الرفض',
       submit: 'تأكيد الرفض',
       close: 'إلغاء',
@@ -65,7 +64,7 @@ addTranslations('payouts', {
     loadFailed: 'Failed to load payouts: {error}',
     col: {
       id: 'Payout ID',
-      tenant: 'Tenant ID',
+      tenant: 'Tenant',
       amount: 'Amount',
       method: 'Method',
       status: 'Status',
@@ -73,7 +72,6 @@ addTranslations('payouts', {
       action: 'Action',
     },
     reject: 'Reject…',
-    rejectedReason: 'Reason: {reason}',
     reveal: {
       action: 'Show account',
       title: 'Show the payout account',
@@ -88,7 +86,7 @@ addTranslations('payouts', {
       title: 'Reject payout request',
       warning: 'The amount goes back to the tenant wallet.',
       placeholder: 'For example: wrong account details',
-      target: 'Payout {id} • Tenant {tenant} • {amount} EGP',
+      target: 'Payout {id}, tenant {tenant}, {amount}',
       reason: 'Reason for rejection',
       submit: 'Confirm rejection',
       close: 'Cancel',
@@ -146,74 +144,35 @@ export async function loadPayouts() {
   hide(document.getElementById('payouts-error'));
 }
 
+const PAYOUT_BADGE = { paid: 'badge-paid', approved: 'badge-paid', rejected: 'badge-cancelled' };
+
 function payoutRow(p) {
-  const tr = document.createElement('tr');
-
-  // Payout ID
-  const idTd = document.createElement('td');
-  idTd.appendChild(el('code', 'id-tag', p.id || ''));
-  tr.appendChild(idTd);
-
-  // Tenant ID
-  const tenantTd = document.createElement('td');
-  tenantTd.appendChild(el('strong', '', p.tenant_id));
-  tr.appendChild(tenantTd);
-
-  // Amount
-  const amountTd = document.createElement('td');
-  amountTd.appendChild(el('strong', '', `${num(p.amount).toFixed(2)} EGP`));
-  tr.appendChild(amountTd);
-
-  // Method
-  const methodTd = document.createElement('td');
-  methodTd.textContent = label('payoutMethod', p.payout_method);
+  const method = [label('payoutMethod', p.payout_method)];
   // Only a masked account is shown: a service that still sends the full
   // number must not put it on the page.
   const account = String(p.account_details || '');
   if (account.startsWith('••••')) {
-    methodTd.appendChild(document.createElement('br'));
-    const accountEl = el('code', 'id-tag', account);
-    methodTd.appendChild(accountEl);
+    const line = el('div', 'entity-line');
+    const accountEl = el('code', 'nowrap', account);
+    line.appendChild(accountEl);
     if (reviewerRole() === 'admin') {
-      const showBtn = el('button', 'btn-sm secondary', t('payouts.reveal.action'));
+      const showBtn = el('button', 'link small', t('payouts.reveal.action'));
       showBtn.type = 'button';
       showBtn.addEventListener('click', () => revealPayoutAccount(p, accountEl, showBtn));
-      methodTd.appendChild(showBtn);
+      line.appendChild(showBtn);
     }
+    method.push(line);
   }
-  tr.appendChild(methodTd);
-
-  // Status
-  const statusTd = document.createElement('td');
-  let badgeClass = 'badge-pending';
-  if (p.status === 'paid' || p.status === 'approved') badgeClass = 'badge-paid';
-  else if (p.status === 'rejected') badgeClass = 'badge-cancelled';
-  statusTd.appendChild(badge(badgeClass, label('payout', p.status || 'requested')));
-  tr.appendChild(statusTd);
-
-  // Requested At
-  const dateTd = document.createElement('td');
-  dateTd.textContent = formatDateTime(p.created_at);
-  tr.appendChild(dateTd);
-
-  // Action / Notes
-  const actionTd = document.createElement('td');
-  if (p.status === 'requested') {
-    const rejBtn = document.createElement('button');
-    rejBtn.type = 'button';
-    rejBtn.className = 'btn-sm danger';
-    rejBtn.textContent = t('payouts.reject');
-    rejBtn.addEventListener('click', () => openRejectPayoutDialog(p));
-    actionTd.appendChild(rejBtn);
-  } else if (p.status === 'rejected' && p.rejection_reason) {
-    actionTd.className = 'small';
-    actionTd.appendChild(el('em', '', t('payouts.rejectedReason', { reason: p.rejection_reason })));
-  } else {
-    actionTd.textContent = '—';
-  }
-  tr.appendChild(actionTd);
-
-  return tr;
+  return tableRow(
+    el('strong', 'nowrap', formatMoney(p.amount)),
+    idTag(p.tenant_id),
+    method,
+    [badge(PAYOUT_BADGE[p.status] || 'badge-pending', label('payout', p.status || 'requested')),
+      p.status === 'rejected' && p.rejection_reason ? note(p.rejection_reason) : null],
+    el('span', 'nowrap', formatDateTime(p.created_at)),
+    idTag(p.id),
+    p.status === 'requested' ? rowActions([t('payouts.reject'), 'danger', () => openRejectPayoutDialog(p)]) : '',
+  );
 }
 
 // revealPayoutAccount asks an admin for a reason and shows the full account
@@ -249,7 +208,7 @@ export function openRejectPayoutDialog(payout) {
     target.textContent = t('payouts.rejectDialog.target', {
       id: payout.id,
       tenant: payout.tenant_id,
-      amount: num(payout.amount).toFixed(2),
+      amount: formatMoney(payout.amount),
     });
   }
   const reason = document.getElementById('reject-payout-reason');
@@ -333,9 +292,10 @@ export function wire() {
   if (submitBtn) submitBtn.addEventListener('click', submitRejectPayout);
 }
 
-function applyFilters() {
+// applyFilters reads the filter form into the state of the page.
+export function applyFilters({ load = true } = {}) {
   const st = state.payoutsState;
   st.status = document.getElementById('payouts-status-filter').value;
   st.page = 1;
-  loadPayouts();
+  if (load) loadPayouts();
 }

@@ -7,12 +7,13 @@
 // approved; a request between admins is used up by the action itself.
 
 import { api, isUnauthorized, readError } from '../core/api.js';
-import { badge, detailRow, el, show, hide } from '../core/dom.js';
+import { badge, detailRow, el, entity, hide, idTag, note, setBadge, show } from '../core/dom.js';
 import { formatDateTime } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
 import { requestLabel } from '../core/approvals.js';
 import { label } from '../core/labels.js';
 import { can, isMe } from '../core/roles.js';
+import { loadStaff, staffName } from '../core/staff.js';
 import state from '../core/state.js';
 import { tableController, changePage } from '../core/ui/table.js';
 import { confirmWithReason } from '../core/ui/dialog.js';
@@ -213,11 +214,9 @@ export async function loadApprovals() {
 
 // refreshApprovalsBadge counts the waiting requests the reviewer can see.
 export async function refreshApprovalsBadge() {
-  const pill = document.getElementById('approvals-badge');
-  if (!pill) return;
   try {
     const res = await api('/api/approvals?status=pending&page=1&limit=1');
-    if (res.ok) pill.textContent = `${(await res.json()).total || 0}`;
+    if (res.ok) setBadge('approvals-badge', (await res.json()).total || 0);
   } catch { /* the badge is not worth an error */ }
 }
 
@@ -251,9 +250,7 @@ function approvalRow(a) {
   const mine = isMe(a.requester_id);
   const asked = a.requester_name || a.requester_id;
 
-  cell(el('strong', '', requestLabel(a.action)),
-    el('div', 'muted small', label('target', a.target_type)),
-    el('code', 'id-tag', a.target_id),
+  cell(entity(requestLabel(a.action), label('target', a.target_type), idTag(a.target_id)),
     ...paramRows(params));
   cell(el('span', '', mine ? `${asked} (${t('approvals.you')})` : asked), el('div', 'muted small', formatDateTime(a.created_at)));
   cell(el('span', '', a.reason));
@@ -264,9 +261,9 @@ function approvalRow(a) {
     if (a.level === 'admin') statusNodes.push(el('div', 'muted small', t('approvals.secondAdmin')));
     statusNodes.push(el('div', 'muted small', t('approvals.expires', { at: formatDateTime(a.expires_at) })));
   } else if (a.decided_by && status !== 'cancelled') {
-    statusNodes.push(el('div', 'muted small', t('approvals.decided', { by: a.decided_by, at: formatDateTime(a.decided_at) })));
+    statusNodes.push(el('div', 'muted small', t('approvals.decided', { by: `\u2068${staffName(a.decided_by)}\u2069`, at: formatDateTime(a.decided_at) })));
   }
-  if (a.decision_note) statusNodes.push(el('div', 'reason-note', a.decision_note));
+  if (a.decision_note) statusNodes.push(note(a.decision_note));
   cell(...statusNodes);
 
   const actions = el('div', 'row-actions');

@@ -6,13 +6,14 @@
 // XSS rule: every API value reaches the DOM through textContent only.
 
 import { api, isUnauthorized, readError } from '../core/api.js';
-import { show, hide, el, badge } from '../core/dom.js';
+import { badge, el, entity, hide, idTag, note, show } from '../core/dom.js';
 import { addTranslations, t } from '../core/i18n.js';
 import { askApproval, askText } from '../core/approvals.js';
 import { can } from '../core/roles.js';
+import { loadStaff, staffName } from '../core/staff.js';
 import state from '../core/state.js';
 import { openDialog, closeDialog } from '../core/ui/dialog.js';
-import { tableController, changePage } from '../core/ui/table.js';
+import { changePage, rowActions, tableController, tableRow } from '../core/ui/table.js';
 
 addTranslations('services', {
   ar: {
@@ -36,11 +37,9 @@ addTranslations('services', {
     },
     visible: 'ظاهرة',
     hidden: 'مخفية',
-    hasPhoto: 'نعم',
     noPhoto: 'لا',
     viewPhoto: 'عرض الصورة',
     hiddenBy: 'أخفاها',
-    hiddenReason: 'سبب الإخفاء',
     hide: 'إخفاء الخدمة',
     unhide: 'إعادة الظهور',
     removePhoto: 'حذف الصورة',
@@ -77,11 +76,9 @@ addTranslations('services', {
     },
     visible: 'Visible',
     hidden: 'Hidden',
-    hasPhoto: 'Yes',
     noPhoto: 'No',
     viewPhoto: 'View photo',
     hiddenBy: 'Hidden by',
-    hiddenReason: 'Hidden reason',
     hide: 'Hide service',
     unhide: 'Unhide service',
     removePhoto: 'Remove photo',
@@ -124,6 +121,7 @@ export async function loadServices() {
     const res = await api(`/api/services?${params.toString()}`);
     if (!res.ok) throw new Error(`services request failed (${res.status})`);
     data = await res.json();
+    await loadStaff();
   } catch (e) {
     if (isUnauthorized(e)) return;
     const err = document.getElementById('services-error');
@@ -157,71 +155,33 @@ export async function loadServices() {
 }
 
 function serviceRow(service) {
-  const tr = document.createElement('tr');
-
-  const nameTd = document.createElement('td');
-  nameTd.appendChild(el('strong', '', service.name || '—'));
-  nameTd.appendChild(document.createTextNode(' '));
-  nameTd.appendChild(el('code', 'id-tag', service.id || ''));
-  tr.appendChild(nameTd);
-
-  const tenantTd = document.createElement('td');
-  tenantTd.appendChild(el('code', 'id-tag', service.tenant_id || ''));
-  tr.appendChild(tenantTd);
-
   // The photo lives in object storage; the console shows it as a link (the
   // strict CSP only allows same-origin images).
-  const photoTd = document.createElement('td');
+  let photo = el('span', 'muted', t('services.noPhoto'));
   if (service.photo_url) {
-    const link = document.createElement('a');
-    link.href = service.photo_url;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    link.textContent = t('services.viewPhoto');
-    link.title = service.photo_url;
-    photoTd.appendChild(link);
-    photoTd.appendChild(document.createTextNode(' '));
-    photoTd.appendChild(el('span', 'muted small', t('services.hasPhoto')));
-  } else {
-    photoTd.appendChild(el('span', 'muted', t('services.noPhoto')));
+    photo = el('a', '', t('services.viewPhoto'));
+    photo.href = service.photo_url;
+    photo.target = '_blank';
+    photo.rel = 'noopener noreferrer';
+    photo.title = service.photo_url;
   }
-  tr.appendChild(photoTd);
-
-  const statusTd = document.createElement('td');
-  if (service.is_hidden) {
-    statusTd.appendChild(badge('badge-suspended', t('services.hidden')));
-    if (service.hidden_reason) {
-      statusTd.appendChild(document.createElement('br'));
-      statusTd.appendChild(el('span', 'reason-note', `${t('services.hiddenReason')}: ${service.hidden_reason}`));
-    }
-    if (service.hidden_by) {
-      statusTd.appendChild(document.createElement('br'));
-      statusTd.appendChild(el('span', 'muted small', `${t('services.hiddenBy')}: ${service.hidden_by}`));
-    }
-  } else {
-    statusTd.appendChild(badge('badge-active', t('services.visible')));
-  }
-  tr.appendChild(statusTd);
-
-  const actionTd = document.createElement('td');
-  const toggleBtn = document.createElement('button');
-  toggleBtn.type = 'button';
-  toggleBtn.className = service.is_hidden ? 'btn-sm' : 'btn-sm danger';
-  toggleBtn.textContent = askText(service.is_hidden ? t('services.unhide') : t('services.hide'));
-  toggleBtn.addEventListener('click', () => openServiceAction(service, service.is_hidden ? 'unhide' : 'hide'));
-  actionTd.appendChild(toggleBtn);
-
-  if (service.photo_url) {
-    const photoBtn = document.createElement('button');
-    photoBtn.type = 'button';
-    photoBtn.className = 'btn-sm danger';
-    photoBtn.textContent = askText(t('services.removePhoto'));
-    photoBtn.addEventListener('click', () => openServiceAction(service, 'photo'));
-    actionTd.appendChild(photoBtn);
-  }
-  tr.appendChild(actionTd);
-
-  return tr;
+  const hidden = service.is_hidden;
+  return tableRow(
+    entity(service.name || '—', idTag(service.id)),
+    idTag(service.tenant_id),
+    photo,
+    [
+      badge(hidden ? 'badge-suspended' : 'badge-active', t(hidden ? 'services.hidden' : 'services.visible')),
+      hidden && service.hidden_reason ? note(service.hidden_reason) : null,
+      hidden && service.hidden_by ? el('div', 'muted small', `${t('services.hiddenBy')}: ${staffName(service.hidden_by)}`) : null,
+    ],
+    rowActions(
+      hidden
+        ? [askText(t('services.unhide')), '', () => openServiceAction(service, 'unhide')]
+        : [askText(t('services.hide')), 'danger', () => openServiceAction(service, 'hide')],
+      service.photo_url && [askText(t('services.removePhoto')), 'danger', () => openServiceAction(service, 'photo')],
+    ),
+  );
 }
 
 // openServiceAction opens the shared moderation dialog for one action.

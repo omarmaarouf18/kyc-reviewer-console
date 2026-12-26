@@ -376,7 +376,7 @@ async function main() {
         theme: document.documentElement.getAttribute('data-theme'),
         firstNav: document.querySelector('#console-nav .nav-item span')?.textContent || '',
         overviewVisible: !document.getElementById('overview-section').hidden,
-        cards: document.querySelectorAll('#overview-grid .stat-card').length,
+        cards: document.querySelectorAll('#overview-grid :is(.work-item, dd)').length,
         overviewText: (document.getElementById('overview-grid')?.textContent || '').replace(/\\s+/g, ' ').trim(),
       };
     })()`);
@@ -408,14 +408,14 @@ async function main() {
       dir: document.documentElement.getAttribute('dir'),
       theme: document.documentElement.getAttribute('data-theme'),
       firstNav: document.querySelector('#console-nav .nav-item span')?.textContent || '',
-      overviewText: (document.getElementById('overview-grid')?.textContent || '').replace(/\s+/g, ' ').trim(),
+      overviewText: (document.getElementById('overview-grid')?.textContent || '').replace(/\\s+/g, ' ').trim(),
     }))()`);
     check('the language toggle switches to English (LTR)', switched.lang === 'en' && switched.dir === 'ltr', JSON.stringify(switched));
     check('the theme toggle switches to dark', switched.theme === 'dark', String(switched.theme));
     check('the nav is translated', switched.firstNav === 'Overview', switched.firstNav);
     check(
       'the rendered page follows the language switch',
-      /Pending KYB\/KYE review/.test(switched.overviewText),
+      /Verification reviews/.test(switched.overviewText),
       switched.overviewText.slice(0, 120),
     );
 
