@@ -10,7 +10,7 @@ import { can, isMe } from '../core/roles.js';
 import state from '../core/state.js';
 import { safeBlobUrl, openDocument } from './kyc.js';
 import { openUserDocsDialog } from './kycdocs.js';
-import { openDialog, closeDialog } from '../core/ui/dialog.js';
+import { confirmWithReason, openDialog, closeDialog } from '../core/ui/dialog.js';
 import { tableController, changePage } from '../core/ui/table.js';
 import { toast } from '../core/ui/toast.js';
 import { updateCodBanner } from '../core/cod-banner.js';
@@ -41,6 +41,7 @@ addTranslations('tickets', {
     openChat: 'فتح المحادثة',
     viewChat: 'عرض المحادثة',
     resolveAction: 'حل…',
+    transferAction: 'تحويل…',
     resolving: 'جارٍ الحل…',
     resolvedBy: 'بواسطة {who}',
     resolved: 'تم الحل',
@@ -69,6 +70,36 @@ addTranslations('tickets', {
       document: 'ملف',
       attachmentFailed: 'المرفق ما اتفتحش.',
       uploadFailed: 'المرفق ما اترفعش: {error}',
+      uploading: 'جارٍ الرفع…',
+      notYours: 'المحادثة بتفتح للموظف المسؤول عن التذكرة بس.',
+      notYoursManager: 'المحادثة بتفتح للموظف المسؤول عن التذكرة بس. لو محتاج تتابعها حوّلها ليك.',
+      notSent: 'الاتصال مقطوع والرسالة ما اتبعتتش. جرّب تاني بعد لحظات.',
+      connectionLost: 'الاتصال بالمحادثة اتقطع. اقفلها وافتحها تاني.',
+    },
+    transfer: {
+      title: 'تحويل التذكرة لموظف تاني',
+      target: 'تذكرة {id}، المسؤول دلوقتي: {agent}',
+      nobody: 'لسه محدش استلمها',
+      to: 'هتتحول لمين',
+      choose: 'اختار موظف',
+      you: '{name} (أنت)',
+      person: '{name}، {level}',
+      chooseRequired: 'اختار الموظف اللي هيستلمها.',
+      reason: 'سبب التحويل',
+      reasonHint: 'السبب بيتسجل في سجل العمليات، والعميل مش بيشوفه',
+      reasonRequired: 'اكتب سبب التحويل.',
+      submit: 'تحويل',
+      cancel: 'إلغاء',
+      none: 'مفيش موظف تاني يقدر يستلمها.',
+      staffFailed: 'أسماء الموظفين ما اتحملتش',
+      failed: 'التذكرة ما اتحولتش',
+      done: 'التذكرة بقت مع {name}.',
+      error: {
+        invalid_assignee: 'الموظف ده ما يقدرش يدخل دلوقتي. اختار حد تاني.',
+        same_assignee: 'التذكرة مع الموظف ده بالفعل.',
+        already_resolved: 'التذكرة اتحلت خلاص.',
+        not_found: 'التذكرة مش موجودة.',
+      },
     },
     resolve: {
       title: 'حل تذكرة الدعم',
@@ -109,6 +140,7 @@ addTranslations('tickets', {
     openChat: 'Open chat',
     viewChat: 'View chat',
     resolveAction: 'Resolve…',
+    transferAction: 'Transfer…',
     resolving: 'Resolving…',
     resolvedBy: 'By {who}',
     resolved: 'Resolved',
@@ -137,6 +169,36 @@ addTranslations('tickets', {
       document: 'File',
       attachmentFailed: 'The attachment could not be opened.',
       uploadFailed: 'The attachment was not uploaded: {error}',
+      uploading: 'Uploading…',
+      notYours: 'Only the staff member handling this ticket can open its chat.',
+      notYoursManager: 'Only the staff member handling this ticket can open its chat. Transfer it to yourself to follow it.',
+      notSent: 'The connection is down and the message was not sent. Try again in a moment.',
+      connectionLost: 'The chat connection was lost. Close the chat and open it again.',
+    },
+    transfer: {
+      title: 'Transfer the ticket',
+      target: 'Ticket {id}, handled now by: {agent}',
+      nobody: 'nobody yet',
+      to: 'Transfer to',
+      choose: 'Choose a staff member',
+      you: '{name} (you)',
+      person: '{name}, {level}',
+      chooseRequired: 'Choose who takes the ticket.',
+      reason: 'Reason for the transfer',
+      reasonHint: 'The reason goes to the audit log. The customer does not see it',
+      reasonRequired: 'Write the reason for the transfer.',
+      submit: 'Transfer',
+      cancel: 'Cancel',
+      none: 'There is nobody else to take it.',
+      staffFailed: 'Could not load the staff list',
+      failed: 'The ticket was not transferred',
+      done: 'The ticket is now with {name}.',
+      error: {
+        invalid_assignee: 'This staff member cannot sign in now. Choose someone else.',
+        same_assignee: 'The ticket is already with this staff member.',
+        already_resolved: 'The ticket is already resolved.',
+        not_found: 'The ticket does not exist.',
+      },
     },
     resolve: {
       title: 'Resolve support ticket',
@@ -250,6 +312,7 @@ function ticketRow(ticket) {
     acceptBtn.textContent = t('tickets.accept');
     acceptBtn.addEventListener('click', async () => acceptTicket(acceptBtn, ticket));
     actionTd.appendChild(acceptBtn);
+    if (can('manager')) actionTd.appendChild(transferButton(ticket));
   } else if (ticket.status === 'assigned') {
     const chatBtn = document.createElement('button');
     chatBtn.type = 'button';
@@ -265,6 +328,7 @@ function ticketRow(ticket) {
     resolveBtn.textContent = t('tickets.resolveAction');
     resolveBtn.addEventListener('click', () => openResolveTicketDialog(ticket));
     if (canResolve(ticket)) actionTd.appendChild(resolveBtn);
+    if (can('manager')) actionTd.appendChild(transferButton(ticket));
   } else {
     const chatBtn = document.createElement('button');
     chatBtn.type = 'button';
@@ -289,6 +353,93 @@ function ticketRow(ticket) {
 // canResolve: support resolves only the tickets assigned to them.
 function canResolve(ticket) {
   return can('manager') || isMe(ticket.assigned_agent_id) || isMe(ticket.assigned_reviewer);
+}
+
+function transferButton(ticket) {
+  const btn = el('button', 'btn-sm secondary', t('tickets.transferAction'));
+  btn.type = 'button';
+  btn.style.marginInlineStart = '0.35rem';
+  btn.addEventListener('click', () => openTransferDialog(ticket));
+  return btn;
+}
+
+// openTransferDialog lets a manager give an open ticket to anyone who can
+// sign in now, themselves included.
+export async function openTransferDialog(ticket) {
+  let staff;
+  try {
+    const res = await api('/api/staff');
+    if (!res.ok) throw new Error(await readError(res, t('tickets.transfer.staffFailed')));
+    staff = (await res.json()).staff || [];
+  } catch (e) {
+    if (!isUnauthorized(e)) toast(e.message, 'error');
+    return;
+  }
+  const current = ticket.assigned_reviewer || ticket.assigned_agent_id;
+  const holder = staff.find((s) => s.id === current)?.name || current || t('tickets.transfer.nobody');
+  staff = staff.filter((s) => s.id !== current).sort((a, b) => Number(isMe(b.id)) - Number(isMe(a.id)));
+  if (staff.length === 0) {
+    toast(t('tickets.transfer.none'), 'error');
+    return;
+  }
+
+  const select = document.createElement('select');
+  select.id = 'transfer-ticket-to';
+  const choose = el('option', '', t('tickets.transfer.choose'));
+  choose.value = '';
+  select.appendChild(choose);
+  for (const s of staff) {
+    const name = s.name || s.id;
+    const option = el('option', '', isMe(s.id)
+      ? t('tickets.transfer.you', { name })
+      : t('tickets.transfer.person', { name, level: t(`api.role.${s.role}`) }));
+    option.value = s.id;
+    select.appendChild(option);
+  }
+  const extra = el('div', 'field-group');
+  const toLabel = el('label', '', t('tickets.transfer.to'));
+  toLabel.setAttribute('for', select.id);
+  extra.appendChild(toLabel);
+  extra.appendChild(select);
+
+  confirmWithReason({
+    id: 'transfer-ticket-dialog',
+    title: t('tickets.transfer.title'),
+    description: t('tickets.transfer.target', { id: ticket.ticket_id, agent: holder }),
+    extra,
+    reasonLabel: t('tickets.transfer.reason'),
+    reasonPlaceholder: t('tickets.transfer.reasonHint'),
+    requiredText: t('tickets.transfer.reasonRequired'),
+    submitLabel: t('tickets.transfer.submit'),
+    cancelLabel: t('tickets.transfer.cancel'),
+    onConfirm: async ({ reason }) => {
+      if (!select.value) throw new Error(t('tickets.transfer.chooseRequired'));
+      const res = await api('/api/tickets/transfer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ticket_id: ticket.ticket_id, assignee_id: select.value, reason }),
+      });
+      if (!res.ok) {
+        const texts = {};
+        for (const code of TRANSFER_ERRORS) texts[code] = t(`tickets.transfer.error.${code}`);
+        throw new Error(await readError(res, t('tickets.transfer.failed'), texts));
+      }
+      const data = await res.json();
+      transferred(data.ticket || ticket, data.assignee || { id: select.value });
+    },
+  });
+}
+
+const TRANSFER_ERRORS = ['invalid_assignee', 'same_assignee', 'already_resolved', 'not_found'];
+
+// transferred opens the chat of a ticket the manager took over, and closes
+// the chat of one that went to someone else.
+function transferred(ticket, assignee) {
+  toast(t('tickets.transfer.done', { name: assignee.name || assignee.id }), 'ok');
+  if (isMe(assignee.id)) openTicketChat(ticket);
+  else if (state.activeChatTicket?.ticket_id === ticket.ticket_id) closeTicketChat();
+  loadTickets();
+  refreshBadgeCounts();
 }
 
 async function acceptTicket(acceptBtn, ticket) {
@@ -379,7 +530,7 @@ export async function submitResolveTicket() {
       const resolveBtn = document.getElementById('chat-resolve-btn');
       if (resolveBtn) {
         resolveBtn.disabled = true;
-        resolveBtn.textContent = 'Resolved';
+        resolveBtn.textContent = t('tickets.chat.resolved');
       }
       const input = document.getElementById('ticket-chat-input');
       if (input) {
@@ -409,11 +560,16 @@ export async function submitResolveTicket() {
   }
 }
 
-export function closeTicketChat() {
-  if (state.activeChatWs) {
-    try { state.activeChatWs.close(); } catch { /* ignore */ }
-    state.activeChatWs = null;
+function closeChatSocket() {
+  const ws = state.activeChatWs;
+  state.activeChatWs = null; // first: a socket that is not the active one does not reconnect
+  if (ws) {
+    try { ws.close(); } catch { /* ignore */ }
   }
+}
+
+export function closeTicketChat() {
+  closeChatSocket();
   state.activeChatTicket = null;
   hide(document.getElementById('ticket-chat-card'));
 }
@@ -446,6 +602,10 @@ export async function openTicketChat(ticket) {
     resolveBtn.onclick = () => openResolveTicketDialog(ticket);
   }
 
+  const transferBtn = document.getElementById('chat-transfer-btn');
+  transferBtn.hidden = ticket.status === 'resolved' || !can('manager');
+  transferBtn.onclick = () => openTransferDialog(ticket);
+
   const kycDocsBtn = document.getElementById('chat-kyc-docs-btn');
   if (kycDocsBtn) {
     kycDocsBtn.hidden = !can('manager');
@@ -474,63 +634,104 @@ export async function openTicketChat(ticket) {
   messagesContainer.textContent = '';
   messagesContainer.appendChild(el('div', 'muted small chat-notice', t('tickets.chat.loading')));
 
-  // 1. Fetch channel history
+  closeChatSocket();
+  if (await loadChatHistory(ticket)) connectChat(ticket, 0);
+}
+
+const isOpenChat = (ticket) => state.activeChatTicket?.ticket_id === ticket.ticket_id;
+
+function chatNotice(text, className = 'muted small') {
+  const container = document.getElementById('ticket-chat-messages');
+  container.textContent = '';
+  container.appendChild(el('div', `${className} chat-notice`, text));
+}
+
+// chatRefused: the ticket is with someone else, or was transferred to them.
+function chatRefused() {
+  closeChatSocket();
+  chatNotice(t(can('manager') ? 'tickets.chat.notYoursManager' : 'tickets.chat.notYours'));
+  document.getElementById('ticket-chat-input').disabled = true;
+  document.getElementById('ticket-chat-send-btn').disabled = true;
+}
+
+// loadChatHistory shows the last messages. It returns false when the chat
+// should not connect: refused, signed out, or no longer the open one.
+async function loadChatHistory(ticket) {
   try {
     const res = await api(`/api/tickets/history?channel=ticket:${encodeURIComponent(ticket.ticket_id)}&limit=50`);
-    messagesContainer.textContent = '';
-    if (res.ok) {
-      const msgs = await res.json();
-      if (Array.isArray(msgs) && msgs.length > 0) {
-        const sorted = [...msgs].sort((a, b) => new Date(a.timestamp || 0) - new Date(b.timestamp || 0));
-        for (const m of sorted) appendChatMessage(m);
-      } else {
-        messagesContainer.appendChild(el('div', 'muted small chat-notice', t('tickets.chat.empty')));
-      }
+    if (!isOpenChat(ticket)) return false;
+    if (res.status === 403) {
+      chatRefused();
+      return false;
+    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const msgs = await res.json();
+    if (!isOpenChat(ticket)) return false;
+    if (Array.isArray(msgs) && msgs.length > 0) {
+      document.getElementById('ticket-chat-messages').textContent = '';
+      const sorted = [...msgs].sort((a, b) => new Date(a.timestamp || 0) - new Date(b.timestamp || 0));
+      for (const m of sorted) appendChatMessage(m);
+    } else {
+      chatNotice(t('tickets.chat.empty'));
     }
   } catch (err) {
-    if (isUnauthorized(err)) return;
-    messagesContainer.textContent = '';
-    messagesContainer.appendChild(el('div', 'error chat-notice', t('tickets.chat.historyFailed', { error: err.message })));
+    if (isUnauthorized(err) || !isOpenChat(ticket)) return false;
+    chatNotice(t('tickets.chat.historyFailed', { error: err.message }), 'error');
   }
+  return true;
+}
 
-  // 2. Connect WebSocket
-  if (state.activeChatWs) {
-    try { state.activeChatWs.close(); } catch { /* ignore */ }
-    state.activeChatWs = null;
-  }
+const MAX_CHAT_RETRIES = 5;
 
+// connectChat follows the ticket's channel. A dropped connection comes back
+// by itself, after a check that the ticket is still this reviewer's.
+function connectChat(ticket, attempt) {
   const token = sessionStorage.getItem(tokenKey) || '';
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const wsUrl = `${proto}//${location.host}/api/chat/ws`;
-
+  const channel = `ticket:${ticket.ticket_id}`;
+  let ws;
   try {
-    const ws = new WebSocket(wsUrl, [WS_AUTH_PROTOCOL, token]);
-    state.activeChatWs = ws;
-    ws.onopen = () => {
-      ws.send(JSON.stringify({
-        action: 'subscribe',
-        channel: `ticket:${ticket.ticket_id}`
-      }));
-    };
-    ws.onmessage = (event) => {
-      try {
-        const msg = JSON.parse(event.data);
-        if (msg.channel === `ticket:${ticket.ticket_id}`) {
-          if (messagesContainer.querySelector('.chat-notice')) {
-            messagesContainer.textContent = '';
-          }
-          appendChatMessage(msg);
-        }
-      } catch (e) {
-        console.error('Error handling WS message', e);
-      }
-    };
-    ws.onerror = (e) => {
-      console.warn('WebSocket error in ticket chat', e);
-    };
+    ws = new WebSocket(`${proto}//${location.host}/api/chat/ws`, [WS_AUTH_PROTOCOL, token]);
   } catch (e) {
     console.error('Failed to initialize WebSocket', e);
+    return;
   }
+  state.activeChatWs = ws;
+  ws.onopen = () => ws.send(JSON.stringify({ action: 'subscribe', channel }));
+  ws.onmessage = (event) => {
+    if (state.activeChatWs !== ws) return;
+    let msg;
+    try {
+      msg = JSON.parse(event.data);
+    } catch (e) {
+      console.error('Error handling WS message', e);
+      return;
+    }
+    if (msg.channel !== channel) return;
+    if (msg.type === 'error') {
+      if (/not authorized/.test(msg.error || '')) chatRefused();
+      else toast(msg.message || msg.error, 'error');
+      return;
+    }
+    if (msg.type === 'subscribed' || msg.type === 'unsubscribed') return;
+    const notice = document.querySelector('#ticket-chat-messages .chat-notice');
+    if (notice) notice.remove();
+    appendChatMessage(msg);
+  };
+  const started = Date.now();
+  ws.onclose = () => {
+    if (state.activeChatWs !== ws || !isOpenChat(ticket)) return;
+    if (Date.now() - started > 30000) attempt = 0; // it worked for a while
+    if (attempt >= MAX_CHAT_RETRIES) {
+      state.activeChatWs = null;
+      chatNotice(t('tickets.chat.connectionLost'), 'error');
+      return;
+    }
+    setTimeout(async () => {
+      if (state.activeChatWs !== ws || !isOpenChat(ticket)) return;
+      if (await loadChatHistory(ticket) && state.activeChatWs === ws) connectChat(ticket, attempt + 1);
+    }, Math.min(1000 * 2 ** attempt, 10000));
+  };
 }
 
 export function appendChatMessage(msg) {
@@ -765,7 +966,7 @@ async function onChatSubmit(e) {
     const file = fileInput.files[0];
     const sendBtn = document.getElementById('ticket-chat-send-btn');
     sendBtn.disabled = true;
-    sendBtn.textContent = 'Uploading…';
+    sendBtn.textContent = t('tickets.chat.uploading');
     try {
       await sendTicketAttachment(state.activeChatTicket.ticket_id, file, content);
       fileInput.value = '';
@@ -775,13 +976,16 @@ async function onChatSubmit(e) {
       if (err.message !== 'unauthorized') toast(t('tickets.chat.uploadFailed', { error: err.message }), 'error');
     } finally {
       sendBtn.disabled = false;
-      sendBtn.textContent = 'Send';
+      sendBtn.textContent = t('tickets.chat.send');
     }
     return;
   }
 
-  if (!state.activeChatWs || state.activeChatWs.readyState !== WebSocket.OPEN) return;
   if (!content) return;
+  if (!state.activeChatWs || state.activeChatWs.readyState !== WebSocket.OPEN) {
+    toast(t('tickets.chat.notSent'), 'error');
+    return;
+  }
   state.activeChatWs.send(JSON.stringify({
     action: 'message',
     channel: `ticket:${state.activeChatTicket.ticket_id}`,

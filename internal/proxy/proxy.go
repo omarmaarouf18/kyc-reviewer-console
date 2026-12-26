@@ -1327,6 +1327,40 @@ func (p *ReviewerProxy) AcceptTicket(w http.ResponseWriter, r *http.Request) {
 	p.forwardToService(w, r, p.chatServiceURL, "/admin/tickets/accept")
 }
 
+type transferTicketRequest struct {
+	TicketID   string `json:"ticket_id"`
+	AssigneeID string `json:"assignee_id"`
+	Reason     string `json:"reason"`
+}
+
+// TransferTicket proxies POST /admin/tickets/transfer to chat-service, which
+// allows managers only and checks the assignee.
+func (p *ReviewerProxy) TransferTicket(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, `{"error":"use POST"}`, http.StatusMethodNotAllowed)
+		return
+	}
+	var req transferTicketRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if strings.TrimSpace(req.TicketID) == "" || strings.TrimSpace(req.AssigneeID) == "" {
+		http.Error(w, `{"error":"ticket_id and assignee_id are required"}`, http.StatusBadRequest)
+		return
+	}
+	if strings.TrimSpace(req.Reason) == "" || utf8.RuneCountInString(req.Reason) > 1000 {
+		http.Error(w, `{"error":"reason is required (1-1000 characters)","code":"invalid_reason"}`, http.StatusBadRequest)
+		return
+	}
+	payload, err := json.Marshal(req)
+	if err != nil {
+		http.Error(w, `{"error":"internal error"}`, http.StatusInternalServerError)
+		return
+	}
+	r.Body = io.NopCloser(bytes.NewReader(payload))
+	p.forwardToService(w, r, p.chatServiceURL, "/admin/tickets/transfer")
+}
+
 // TicketsHistory proxies GET /chat/history to chat-service.
 func (p *ReviewerProxy) TicketsHistory(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
