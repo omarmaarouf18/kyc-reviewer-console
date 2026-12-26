@@ -107,13 +107,24 @@ Deploy the container on the same compose network (`saas-net`) so downstream serv
 ## Features (6 Core Modules — Expanded per commit f5b7b6a)
 
 > CONSOLE-V2 rebuild: the console is a native ES module app (no build
-> step) with twelve pages that share one UI kit (table controller with
+> step) with fourteen pages that share one UI kit (table controller with
 > pagination, dialog helper, toasts), one AR/EN dictionary and one
-> light/dark theme. A shell-level banner warns when jobs are stuck in
+> light/dark theme. A notice in the top bar warns when jobs are stuck in
 > escrow reconciliation (COD) and jumps to the jobs page filtered on that
 > status.
 
-0. **Overview** (`/api/overview`): operational counters (pending KYB/KYE reviews, subscriptions pending payment, open/assigned tickets, GPS disputes, stuck COD jobs, today's jobs by status, new/suspended accounts). Figures from a backend that fails inside user-service arrive as `unavailable` and are shown as such, never as 0.
+### Look and layout rules
+
+- **Colour**: navy carries the frame (sidebar, sign-in). Gold means "yours to act on": the open page, the counters and the one main action of a view. Everything else is neutral, and status badges keep their own colours. All colours are tokens at the top of `style.css`, in a light and a dark set.
+- **Frame**: the sidebar groups the pages (customer service, review, money, system). The top bar holds the search (accounts, jobs or tickets), the notices, language, theme and sign-out. Between 60rem and 80rem the sidebar shows icons only, so the tables keep their full width.
+- **Tables**: build rows with `tableRow()` and `rowActions()` (`core/ui/table.js`), and name things with `entity()` and `idTag()` (`core/dom.js`): the name first, the id small below it. A click on an id copies it in full.
+- **Phone (60rem and below)**: its own layout, not a narrower laptop. A bar at the bottom opens the daily pages, and "More" opens the rest with language, theme and sign-out. Details cover the screen, and dialogs are sheets from the bottom. Filters after the first one fold behind a button.
+- **Cards on a phone**: every `<th>` names the place of its column on the card with `data-slot`: `title`, `status` or `when` (top corner), `pair` (half a line), `wide`, `more`, `actions`, or `none` when the details show it. `web/phone_test.js` fails for a column without one.
+- **Rows that open**: use `openRow()` with a `rowName()` button, so a tap anywhere and the keyboard both work.
+- **People**: show staff with `staffTag(id)` (`core/staff.js`), which gives the name when the reviewer may read the staff list and the id otherwise.
+- **Filters**: a list reloads as soon as a select or a date changes; text fields wait for Enter or the search button.
+
+0. **Overview** (`/api/overview`, plus the totals of `/api/approvals` and `/api/payouts`): the queues that wait for someone, most urgent first (approval requests, stuck COD jobs, tickets nobody took, GPS disputes, payouts, verification, subscriptions), each opening its page with the right filter; then today's jobs by status and the account figures. A queue at zero moves to one line below the list. Figures from a backend that fails arrive as `unavailable` and are shown as such, never as 0.
 
 1. **Pending Submissions (KYC/KYB/KYE)** (`/api/queue`, `/api/review`, `/api/documents/view`):
    - Review pending identity documents for business owners (KYB) and couriers (KYE).
@@ -157,8 +168,8 @@ Deploy the container on the same compose network (`saas-net`) so downstream serv
    - Payout rejection with mandatory reason (1–1000 chars), proxying to `user-service` (`POST /admin/payouts/reject`) to perform atomic Compare-and-Swap (CAS) state transition from `pending` to `rejected` and automatically restore the user's withdrawable wallet balance (authorized via commit `f5b7b6a`).
 9. **Audit Log Viewer** (`/api/audit` → auth-service `GET /admin/audit`):
    - One merged, newest-first view of every service's `admin_audit` records (auth, user, chat, notification, gateway).
-   - Filters by reviewer (`actor_id`), action, target id and date range; every field is rendered as text.
-   - The per-source status strip shows which source answered (`ok`) and which is `unavailable`, so a partial log is never mistaken for a complete one.
+   - Filters by reviewer (`actor_id`; a known name is turned into its id), action, target id and date range; every field is rendered as text.
+   - A warning names every source that did not answer, so a partial log is never mistaken for a complete one.
 10. **App Version Policy** (`/api/version` → api-gateway `GET|PUT /admin/version`):
    - Shows the latest release, the minimum supported version, the enforcement flag, the store download URL and the policy revision.
    - Update the policy with a mandatory reason (1–1000 chars); the proxy validates the reason locally and forwards the policy fields untouched.

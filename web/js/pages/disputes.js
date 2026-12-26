@@ -7,19 +7,20 @@
 // XSS rule: every API value reaches the DOM through textContent only.
 
 import { api, isUnauthorized, readError } from '../core/api.js';
-import { badge, el, show, hide, detailRow } from '../core/dom.js';
-import { num, formatDateTime } from '../core/format.js';
+import { detailRow, el, hide, idTag, note, setBadge, show } from '../core/dom.js';
+import { num, formatDateTime, formatMoney } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
 import { label } from '../core/labels.js';
 import { askApproval, askText } from '../core/approvals.js';
 import { can } from '../core/roles.js';
 import state from '../core/state.js';
-import { tableController, changePage } from '../core/ui/table.js';
+import { changePage, rowActions, tableController, tableRow } from '../core/ui/table.js';
 import { openDialog, closeDialog } from '../core/ui/dialog.js';
 import { toast } from '../core/ui/toast.js';
 
 addTranslations('disputes', {
   ar: {
+    shortTrip: 'المسافة المتسجلة بعيدة عن المحجوزة',
     job: 'مهمة #{id}',
     title: 'النزاعات والمطابقة',
     refresh: 'تحديث',
@@ -72,6 +73,7 @@ addTranslations('disputes', {
     },
   },
   en: {
+    shortTrip: 'The tracked distance is far from the booked one',
     job: 'Job #{id}',
     title: 'Disputes & Escrow Reconciliation',
     refresh: 'Refresh',
@@ -153,8 +155,7 @@ export async function loadReconciliation() {
   st.total = data.total || 0;
   st.rows = disputes;
 
-  const countBadge = document.getElementById('reconciliation-badge');
-  if (countBadge) countBadge.textContent = `${st.total || disputes.length}`;
+  setBadge('reconciliation-badge', st.total || disputes.length);
 
   const table = tableController({
     tbody: document.querySelector('#reconciliation-table tbody'),
@@ -174,66 +175,32 @@ export async function loadReconciliation() {
   table.updatePagination({ items: disputes.length, total: st.total, page: st.page, limit: st.limit });
 }
 
+// The service flags a trip in its own words; the distances are in the row, so
+// the reader needs only what the flag means. The tooltip keeps the original.
+function reasonNote(reason) {
+  const node = note(/^\w*distance_mismatch\b/.test(reason) ? t('disputes.shortTrip') : reason);
+  node.title = reason;
+  return node;
+}
+
 function disputeRow(d) {
-  const tr = document.createElement('tr');
-
-  // Job (the user-service queue item carries no addresses or category)
-  const jobTd = document.createElement('td');
-  jobTd.appendChild(el('strong', '', t('disputes.job', { id: String(d.id).slice(-8) })));
-  jobTd.appendChild(document.createElement('br'));
-  if (d.created_at) {
-    jobTd.appendChild(el('span', 'muted small', formatDateTime(d.created_at)));
-    jobTd.appendChild(document.createElement('br'));
-  }
-  jobTd.appendChild(el('code', 'id-tag', d.id));
-  tr.appendChild(jobTd);
-
-  // Service
-  const serviceTd = document.createElement('td');
-  serviceTd.appendChild(d.service_id ? el('code', '', d.service_id) : el('span', 'muted', '—'));
-  tr.appendChild(serviceTd);
-
-  // Distance Discrepancy
-  const distTd = document.createElement('td');
   const booked = num(d.booked_distance);
   const actual = num(d.actual_distance);
   const ratio = booked > 0 ? (actual / booked) * 100 : 0;
-  const distStat = el('span', ratio < 70 ? 'dist-stat warning-text' : 'dist-stat');
-  distStat.appendChild(el('strong', '', t('disputes.distance.tracked', { distance: actual.toFixed(1) })));
-  distTd.appendChild(distStat);
-  distTd.appendChild(el('br'));
-  distTd.appendChild(el('span', 'muted small', t('disputes.distance.booked', { booked: booked.toFixed(1), ratio: ratio.toFixed(0) })));
-  distTd.appendChild(el('br'));
-  distTd.appendChild(el('span', 'muted small', t('disputes.distance.waypoints', { count: num(d.waypoints_count) })));
-  tr.appendChild(distTd);
-
-  // Locked Escrow
-  const escrowTd = document.createElement('td');
-  escrowTd.appendChild(el('strong', '', `${num(d.locked_escrow_amount).toFixed(2)} EGP`));
-  tr.appendChild(escrowTd);
-
-  // Payment
-  const payTd = document.createElement('td');
-  payTd.appendChild(badge(d.payment_method === 'cod' ? 'badge-cod' : 'badge-wallet', label('payment', d.payment_method || 'wallet')));
-  tr.appendChild(payTd);
-
-  // Flag Reason
-  const flagTd = document.createElement('td');
-  flagTd.className = 'small';
-  flagTd.textContent = d.reconciliation_reason || d.reconciliation_note || '—';
-  tr.appendChild(flagTd);
-
-  // Action
-  const actionTd = document.createElement('td');
-  const resolveBtn = document.createElement('button');
-  resolveBtn.type = 'button';
-  resolveBtn.className = 'btn-sm';
-  resolveBtn.textContent = askText(t('disputes.resolve.title'));
-  resolveBtn.addEventListener('click', () => openResolveDisputeDialog(d));
-  actionTd.appendChild(resolveBtn);
-  tr.appendChild(actionTd);
-
-  return tr;
+  const reason = d.reconciliation_reason || d.reconciliation_note;
+  return tableRow(
+    [idTag(d.id), d.created_at ? el('div', 'muted small', formatDateTime(d.created_at)) : null],
+    idTag(d.service_id),
+    [
+      el('strong', ratio < 70 ? 'dist-stat warning-text' : 'dist-stat', t('disputes.distance.tracked', { distance: actual.toFixed(1) })),
+      el('div', 'muted small', t('disputes.distance.booked', { booked: booked.toFixed(1), ratio: ratio.toFixed(0) })),
+      el('div', 'muted small', t('disputes.distance.waypoints', { count: num(d.waypoints_count) })),
+    ],
+    el('strong', 'nowrap', formatMoney(d.locked_escrow_amount)),
+    label('payment', d.payment_method || 'wallet'),
+    reason ? reasonNote(reason) : el('span', 'muted', '—'),
+    rowActions([askText(t('disputes.resolve.title')), '', () => openResolveDisputeDialog(d)]),
+  );
 }
 
 // askForDecision sends support's request with the decision they suggest.
@@ -276,8 +243,8 @@ export function openResolveDisputeDialog(dispute) {
     [t('disputes.detail.status'), dispute.status ? t(`jobs.status.${dispute.status}`) : null],
     [t('disputes.detail.service'), dispute.service_id, 'code'],
     [t('disputes.detail.distances'), t('disputes.detail.distancesText', { booked: booked.toFixed(1), actual: actual.toFixed(1), ratio, count: num(dispute.waypoints_count) })],
-    [t('disputes.detail.escrow'), `${num(dispute.locked_escrow_amount).toFixed(2)} EGP`],
-    [t('disputes.detail.actualAmount'), dispute.actual_amount ? `${num(dispute.actual_amount).toFixed(2)} EGP` : null],
+    [t('disputes.detail.escrow'), formatMoney(dispute.locked_escrow_amount)],
+    [t('disputes.detail.actualAmount'), dispute.actual_amount ? formatMoney(dispute.actual_amount) : null],
     [t('disputes.detail.paymentMethod'), dispute.payment_method ? label('payment', dispute.payment_method) : null],
     [t('disputes.detail.owner'), dispute.owner_id, 'code'],
     [t('disputes.detail.courier'), dispute.employee_id, 'code'],

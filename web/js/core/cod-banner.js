@@ -13,12 +13,12 @@ import * as router from './router.js';
 
 addTranslations('codBanner', {
   ar: {
-    text: 'يوجد {count} مهمة COD عالقة تنتظر المطابقة.',
-    action: 'عرض المهام',
+    text: 'مهام كاش عالقة: {count}',
+    action: 'فتح مهام الكاش العالقة اللي مستنية مطابقة',
   },
   en: {
-    text: '{count} stuck COD job(s) are waiting for reconciliation.',
-    action: 'Review jobs',
+    text: '{count} stuck COD jobs',
+    action: 'Open the stuck COD jobs waiting for reconciliation',
   },
 });
 

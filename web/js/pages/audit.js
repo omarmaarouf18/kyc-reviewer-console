@@ -9,16 +9,19 @@
 // XSS rule: every API value reaches the DOM through textContent only.
 
 import { api, isUnauthorized } from '../core/api.js';
-import { show, hide, el, badge } from '../core/dom.js';
-import { formatDateTime } from '../core/format.js';
+import { detailRow, el, entity, hide, idTag, show } from '../core/dom.js';
+import { formatDateTime, joinList } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
 import { ACTIONS, label, actionLabel } from '../core/labels.js';
+import { loadStaff, staffId, staffNames, staffTag } from '../core/staff.js';
 import state from '../core/state.js';
-import { tableController, changePage } from '../core/ui/table.js';
+import { changePage, tableController, tableRow } from '../core/ui/table.js';
 
 addTranslations('audit', {
   ar: {
-    filterActor: 'معرف الموظف',
+    more: 'تفاصيل',
+    partial: 'السجل ناقص دلوقتي. السيرفرات دي ما ردتش: {names}. جرّب تحدّث الصفحة بعد شوية.',
+    filterActor: 'الموظف (اسمه أو معرفه)',
     allActions: 'كل الإجراءات',
     filterTarget: 'معرف الهدف',
     title: 'سجل التدقيق',
@@ -30,23 +33,19 @@ addTranslations('audit', {
     col: {
       time: 'الوقت',
       source: 'المصدر',
-      actor: 'المراجع',
+      actor: 'مين',
       action: 'الإجراء',
       target: 'الهدف',
       reason: 'السبب',
       details: 'التفاصيل',
       request: 'معرّف الطلب',
     },
-    sources: {
-      title: 'حالة المصادر',
-      ok: 'متاح',
-      unavailable: 'غير متاح',
-      unknown: 'غير معروف',
-    },
     noReason: '—',
   },
   en: {
-    filterActor: 'Staff ID',
+    more: 'Details',
+    partial: 'The log is incomplete right now. No answer from: {names}. Refresh in a while.',
+    filterActor: 'Staff member (name or ID)',
     allActions: 'All actions',
     filterTarget: 'Target ID',
     title: 'Audit log',
@@ -58,18 +57,12 @@ addTranslations('audit', {
     col: {
       time: 'Time',
       source: 'Source',
-      actor: 'Reviewer',
+      actor: 'Who',
       action: 'Action',
       target: 'Target',
       reason: 'Reason',
       details: 'Details',
       request: 'Request ID',
-    },
-    sources: {
-      title: 'Source status',
-      ok: 'ok',
-      unavailable: 'unavailable',
-      unknown: 'unknown',
     },
     noReason: '—',
   },
@@ -95,6 +88,8 @@ export async function loadAudit() {
     const res = await api(`/api/audit?${params.toString()}`);
     if (!res.ok) throw new Error(`audit request failed (${res.status})`);
     data = await res.json();
+    await loadStaff();
+    fillStaffNames();
   } catch (e) {
     if (isUnauthorized(e)) return;
     const err = document.getElementById('audit-error');
@@ -121,7 +116,7 @@ export async function loadAudit() {
 
   table.renderRows({
     rows: entries,
-    colCount: 8,
+    colCount: 6,
     emptyText: t('audit.empty'),
     renderRow: auditRow,
   });
@@ -131,65 +126,49 @@ export async function loadAudit() {
 
 // renderSources shows the per-source status (ok / unavailable) so a partial
 // log is never mistaken for a complete one.
+// renderSources warns when a service did not answer, so a partial log is
+// never mistaken for a complete one. A complete log needs no notice.
 function renderSources(sources) {
   const strip = document.getElementById('audit-sources');
   if (!strip) return;
   strip.textContent = '';
-  if (!sources || typeof sources !== 'object') return;
-
-  strip.appendChild(el('span', 'muted small', `${t('audit.sources.title')}:`));
-  for (const [name, status] of Object.entries(sources)) {
-    const ok = status === 'ok';
-    strip.appendChild(document.createTextNode(' '));
-    strip.appendChild(badge(ok ? 'badge-approved' : 'badge-pending', `${label('source', name)}: ${t(`audit.sources.${ok ? 'ok' : 'unavailable'}`)}`));
-  }
+  const missing = Object.entries(sources && typeof sources === 'object' ? sources : {}).filter(([, status]) => status !== 'ok');
+  strip.hidden = missing.length === 0;
+  if (missing.length) strip.textContent = t('audit.partial', { names: joinList(missing.map(([name]) => label('source', name))) });
 }
 
+// The reader wants who did what to which record, and why. The service that
+// recorded it, its raw details and the request id open under the row.
 function auditRow(entry) {
-  const tr = document.createElement('tr');
+  const time = el('span', 'nowrap', formatDateTime(entry.created_at));
+  const target = entry.target_type || entry.target_id
+    ? entity(label('target', entry.target_type, ''), entry.target_id ? idTag(entry.target_id) : null)
+    : el('span', 'muted', '—');
+  const more = el('details', 'row-more');
+  more.appendChild(el('summary', '', t('audit.more')));
+  more.appendChild(detailRow(t('audit.col.source'), label('source', entry.source), 'span'));
+  if (entry.details) more.appendChild(detailRow(t('audit.col.details'), entry.details, 'code'));
+  if (entry.request_id) more.appendChild(detailRow(t('audit.col.request'), entry.request_id, 'code'));
+  return tableRow(
+    time,
+    entry.actor_id ? staffTag(entry.actor_id) : el('span', 'muted', '—'),
+    el('strong', '', actionLabel(entry.action)),
+    target,
+    el('span', entry.reason ? '' : 'muted', entry.reason || t('audit.noReason')),
+    more,
+  );
+}
 
-  const timeTd = document.createElement('td');
-  timeTd.className = 'muted small';
-  timeTd.textContent = formatDateTime(entry.created_at);
-  tr.appendChild(timeTd);
-
-  const sourceTd = document.createElement('td');
-  sourceTd.appendChild(el('span', '', label('source', entry.source)));
-  tr.appendChild(sourceTd);
-
-  const actorTd = document.createElement('td');
-  actorTd.appendChild(entry.actor_id ? el('code', 'nowrap', entry.actor_id) : el('span', 'muted', '—'));
-  tr.appendChild(actorTd);
-
-  const actionTd = document.createElement('td');
-  actionTd.appendChild(el('span', '', actionLabel(entry.action)));
-  tr.appendChild(actionTd);
-
-  const targetTd = document.createElement('td');
-  if (entry.target_type || entry.target_id) {
-    targetTd.appendChild(el('span', '', label('target', entry.target_type, '')));
-    if (entry.target_type && entry.target_id) targetTd.appendChild(document.createTextNode(' '));
-    if (entry.target_id) targetTd.appendChild(el('code', 'id-tag', entry.target_id));
-  } else {
-    targetTd.appendChild(el('span', 'muted', '—'));
+// fillStaffNames offers the names in the staff filter.
+function fillStaffNames() {
+  const list = document.getElementById('audit-staff-names');
+  if (!list) return;
+  list.textContent = '';
+  for (const name of staffNames()) {
+    const option = el('option');
+    option.value = name;
+    list.appendChild(option);
   }
-  tr.appendChild(targetTd);
-
-  const reasonTd = document.createElement('td');
-  reasonTd.className = 'small';
-  reasonTd.textContent = entry.reason || t('audit.noReason');
-  tr.appendChild(reasonTd);
-
-  const detailsTd = document.createElement('td');
-  detailsTd.className = 'small muted';
-  detailsTd.textContent = entry.details || '';
-  tr.appendChild(detailsTd);
-
-  const requestTd = document.createElement('td');
-  requestTd.appendChild(entry.request_id ? el('code', 'id-tag', entry.request_id) : el('span', 'muted', '—'));
-  tr.appendChild(requestTd);
-
-  return tr;
 }
 
 export function wire() {
@@ -231,7 +210,7 @@ export function wire() {
 
 function applyAuditFilters() {
   const st = state.auditState;
-  st.actor = document.getElementById('audit-actor-input').value.trim();
+  st.actor = staffId(document.getElementById('audit-actor-input').value);
   st.action = document.getElementById('audit-action-input').value.trim();
   st.target = document.getElementById('audit-target-input').value.trim();
   st.from = document.getElementById('audit-from-input').value;

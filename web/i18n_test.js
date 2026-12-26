@@ -16,16 +16,16 @@ test('language toggle switches nav labels between Arabic (RTL) and English (LTR)
 
   assert.equal(env.doc.documentElement.dir, 'rtl');
   assert.equal(env.doc.documentElement.lang, 'ar');
-  assert.match(env.doc.getElementById('tab-queue-btn').textContent, /قيد المراجعة/);
+  assert.match(env.doc.getElementById('tab-queue-btn').textContent, /مراجعة التوثيق/);
   assert.match(env.doc.getElementById('tab-payouts-btn').textContent, /طلبات الصرف/);
-  assert.equal(env.doc.getElementById('logout-btn').textContent, 'تسجيل الخروج');
+  assert.equal(env.doc.getElementById('logout-btn').getAttribute('aria-label'), 'تسجيل الخروج');
 
   env.doc.getElementById('lang-toggle-btn').click();
   assert.equal(env.doc.documentElement.dir, 'ltr');
   assert.equal(env.doc.documentElement.lang, 'en');
-  assert.match(env.doc.getElementById('tab-queue-btn').textContent, /Pending Submissions/);
-  assert.match(env.doc.getElementById('tab-payouts-btn').textContent, /Payout Requests/);
-  assert.equal(env.doc.getElementById('logout-btn').textContent, 'Sign out');
+  assert.match(env.doc.getElementById('tab-queue-btn').textContent, /Verification/);
+  assert.match(env.doc.getElementById('tab-payouts-btn').textContent, /Payouts/);
+  assert.equal(env.doc.getElementById('logout-btn').getAttribute('aria-label'), 'Sign out');
 
   // The badge survives the translation pass (textContent never overwrites it).
   assert.equal(env.doc.getElementById('queue-badge').textContent, '0');
@@ -45,7 +45,7 @@ test('the language toggle re-renders the open page in the new language', async (
   await env.ctx.loadOverview();
 
   const grid = env.doc.getElementById('overview-grid');
-  assert.match(grid.textContent, /مراجعات KYB\/KYE/);
+  assert.match(grid.textContent, /مراجعات توثيق/);
 
   // The page content is rendered by the page modules, not by the shell
   // translation pass: the toggle has to re-render the open route.
@@ -53,8 +53,8 @@ test('the language toggle re-renders the open page in the new language', async (
   await new Promise((resolve) => setImmediate(resolve));
 
   assert.equal(env.doc.documentElement.lang, 'en');
-  assert.match(grid.textContent, /Pending KYB\/KYE/);
-  assert.doesNotMatch(grid.textContent, /مراجعات KYB\/KYE/);
+  assert.match(grid.textContent, /Verification reviews/);
+  assert.doesNotMatch(grid.textContent, /مراجعات توثيق/);
 });
 
 test('theme toggle flips the design-token palette on html[data-theme]', async () => {
@@ -63,15 +63,15 @@ test('theme toggle flips the design-token palette on html[data-theme]', async ()
   await env.main.initShell();
 
   assert.equal(env.doc.documentElement.dataset.theme, 'light');
-  assert.equal(env.doc.getElementById('theme-toggle-btn').textContent, '☾');
+  assert.equal(env.doc.getElementById('theme-toggle-btn').getAttribute('aria-pressed'), 'false');
 
   env.doc.getElementById('theme-toggle-btn').click();
   assert.equal(env.doc.documentElement.dataset.theme, 'dark');
-  assert.equal(env.doc.getElementById('theme-toggle-btn').textContent, '☀');
+  assert.equal(env.doc.getElementById('theme-toggle-btn').getAttribute('aria-pressed'), 'true');
 
   env.doc.getElementById('theme-toggle-btn').click();
   assert.equal(env.doc.documentElement.dataset.theme, 'light');
-  assert.equal(env.doc.getElementById('theme-toggle-btn').textContent, '☾');
+  assert.equal(env.doc.getElementById('theme-toggle-btn').getAttribute('aria-pressed'), 'false');
 });
 
 test('invalid reviewer token message is localized', async () => {
@@ -93,7 +93,7 @@ test('every text of the page exists in both languages', async () => {
   const env = await loadApp();
   env.main.initShell();
   const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
-  const keys = new Set([...html.matchAll(/data-i18n(?:-placeholder|-title)?="([^"]+)"/g)].map((m) => m[1]));
+  const keys = new Set([...html.matchAll(/data-i18n(?:-placeholder|-title|-label)?="([^"]+)"/g)].map((m) => m[1]));
   const js = path.join(__dirname, 'js');
   for (const file of fs.readdirSync(js, { recursive: true })) {
     if (!file.endsWith('.js')) continue;

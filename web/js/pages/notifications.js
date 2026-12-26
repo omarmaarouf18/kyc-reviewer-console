@@ -11,12 +11,13 @@
 // HTML.
 
 import { api, isUnauthorized, readError } from '../core/api.js';
-import { show, hide, el, badge } from '../core/dom.js';
+import { show, hide, el, badge, detailRow, entity, idTag } from '../core/dom.js';
 import { formatDateTime } from '../core/format.js';
-import { addTranslations, t } from '../core/i18n.js';
+import { addTranslations, getLanguage, t } from '../core/i18n.js';
 import { waitsForSecondAdmin } from '../core/approvals.js';
 import state from '../core/state.js';
-import { tableController, changePage } from '../core/ui/table.js';
+import { staffName, staffTag } from '../core/staff.js';
+import { tableController, changePage, rowActions, tableRow } from '../core/ui/table.js';
 import { openDialog, closeDialog } from '../core/ui/dialog.js';
 import { toast } from '../core/ui/toast.js';
 
@@ -24,18 +25,16 @@ addTranslations('notifications', {
   ar: {
     title: 'الإشعارات والإعلانات',
     refresh: 'تحديث',
-    composer: 'إعلان جديد',
     empty: 'لا توجد إشعارات مُرسلة.',
     loadFailed: 'فشل تحميل سجل الإشعارات: {error}',
     col: {
-      id: 'معرف الإرسال',
+      announcement: 'الإعلان',
       created: 'تاريخ الإنشاء',
       reviewer: 'المراجع',
       audience: 'الجمهور',
       size: 'الحجم',
       status: 'الحالة',
-      delivery: 'التسليم',
-      deepLink: 'الرابط',
+      delivery: 'وصل / فشل',
       action: 'إجراء',
     },
     audience: {
@@ -61,7 +60,7 @@ addTranslations('notifications', {
       bodyAr: 'النص (عربي)',
       bodyEn: 'النص (إنجليزي)',
       deepLink: 'رابط التطبيق الداخلي (اختياري)',
-      deepLinkHint: 'المسارات المسموحة: /orders/{id}، /jobs/{id}، /plan، /verification، /tickets/{id}',
+      deepLinkHint: 'المسارات المسموحة: \u2066/orders/{id}, /jobs/{id}, /plan, /verification, /tickets/{id}\u2069',
       reason: 'سبب الإرسال',
       reasonHint: 'إلزامي (من 1 إلى 1000 حرف)',
     },
@@ -116,8 +115,6 @@ addTranslations('notifications', {
       failed: 'فشل',
       status: 'الحالة',
       deepLink: 'الرابط الداخلي',
-      titles: 'العناوين',
-      bodies: 'النصوص',
       test: 'إرسال تجريبي',
       testYes: 'نعم',
       testNo: 'لا',
@@ -128,18 +125,16 @@ addTranslations('notifications', {
   en: {
     title: 'Notifications & announcements',
     refresh: 'Refresh',
-    composer: 'New announcement',
     empty: 'No sends yet.',
     loadFailed: 'Failed to load the send history: {error}',
     col: {
-      id: 'Send ID',
+      announcement: 'Announcement',
       created: 'Created at',
       reviewer: 'Reviewer',
       audience: 'Audience',
       size: 'Size',
       status: 'Status',
-      delivery: 'Delivery',
-      deepLink: 'Deep link',
+      delivery: 'Sent / failed',
       action: 'Action',
     },
     audience: {
@@ -220,8 +215,6 @@ addTranslations('notifications', {
       failed: 'Failed',
       status: 'Status',
       deepLink: 'Deep link',
-      titles: 'Titles',
-      bodies: 'Bodies',
       test: 'Test send',
       testYes: 'yes',
       testNo: 'no',
@@ -233,6 +226,12 @@ addTranslations('notifications', {
 
 // STATUS_BADGES maps the service's send status to a fixed badge class (the
 // class is never built from the API value).
+const ROLE_NAMES = {
+  customers: 'notifications.audience.roleCustomers',
+  owners: 'notifications.audience.roleOwners',
+  couriers: 'notifications.audience.roleCouriers',
+};
+
 const STATUS_BADGES = {
   queued: 'badge-pending',
   sending: 'badge-assigned',
@@ -240,22 +239,20 @@ const STATUS_BADGES = {
   failed: 'badge-rejected',
 };
 
-// audienceLabel renders the audience of a send row as text.
+// audienceParts names the kind of audience and who it is, if it is not everyone.
+function audienceParts(audience) {
+  if (!audience || typeof audience !== 'object') return { kind: '—' };
+  const { kind } = audience;
+  if (kind === 'user') return { kind: t('notifications.audience.user'), who: audience.user_id || audience.email || audience.phone };
+  if (kind === 'role') return { kind: `${t('notifications.audience.role')}: ${ROLE_NAMES[audience.role] ? t(ROLE_NAMES[audience.role]) : audience.role || '—'}` };
+  if (kind === 'tenant') return { kind: t('notifications.audience.tenant'), who: audience.tenant_id };
+  if (kind === 'everyone') return { kind: t('notifications.audience.everyone') };
+  return { kind: kind || '—' };
+}
+
 function audienceLabel(audience) {
-  if (!audience || typeof audience !== 'object') return '—';
-  const kind = audience.kind || '';
-  switch (kind) {
-    case 'user':
-      return `${t('notifications.audience.user')}: ${audience.user_id || audience.email || audience.phone || '—'}`;
-    case 'role':
-      return `${t('notifications.audience.role')}: ${audience.role || '—'}`;
-    case 'tenant':
-      return `${t('notifications.audience.tenant')}: ${audience.tenant_id || '—'}`;
-    case 'everyone':
-      return t('notifications.audience.everyone');
-    default:
-      return kind || '—';
-  }
+  const { kind, who } = audienceParts(audience);
+  return who ? `${kind}: ${who}` : kind;
 }
 
 // loadNotifications loads the send history.
@@ -306,55 +303,18 @@ export async function loadNotifications() {
 }
 
 function sendRow(send) {
-  const tr = document.createElement('tr');
-
-  const idTd = document.createElement('td');
-  idTd.appendChild(el('code', 'id-tag', send.id || '—'));
-  tr.appendChild(idTd);
-
-  const createdTd = document.createElement('td');
-  createdTd.className = 'muted small';
-  createdTd.textContent = formatDateTime(send.created_at);
-  tr.appendChild(createdTd);
-
-  const reviewerTd = document.createElement('td');
-  reviewerTd.appendChild(send.reviewer_id ? el('code', '', send.reviewer_id) : el('span', 'muted', '—'));
-  tr.appendChild(reviewerTd);
-
-  const audienceTd = document.createElement('td');
-  audienceTd.className = 'small';
-  audienceTd.textContent = audienceLabel(send.audience);
-  tr.appendChild(audienceTd);
-
-  const sizeTd = document.createElement('td');
-  sizeTd.appendChild(el('strong', '', String(send.audience_size ?? 0)));
-  tr.appendChild(sizeTd);
-
-  const statusTd = document.createElement('td');
   const status = send.status || '';
-  statusTd.appendChild(badge(STATUS_BADGES[status] || 'badge-pending', t(`notifications.status.${status}`)));
-  tr.appendChild(statusTd);
-
-  const deliveryTd = document.createElement('td');
-  deliveryTd.className = 'small';
-  deliveryTd.textContent = `${send.sent_count ?? 0} / ${send.failed_count ?? 0}`;
-  tr.appendChild(deliveryTd);
-
-  const linkTd = document.createElement('td');
-  linkTd.className = 'small';
-  linkTd.textContent = send.deep_link || '—';
-  tr.appendChild(linkTd);
-
-  const actionTd = document.createElement('td');
-  const viewBtn = document.createElement('button');
-  viewBtn.type = 'button';
-  viewBtn.className = 'btn-sm';
-  viewBtn.textContent = t('notifications.actions.view');
-  viewBtn.addEventListener('click', () => openSendDetail(send.id));
-  actionTd.appendChild(viewBtn);
-  tr.appendChild(actionTd);
-
-  return tr;
+  const { kind, who } = audienceParts(send.audience);
+  return tableRow(
+    entity(getLanguage() === 'ar' ? send.title_ar || send.title_en : send.title_en || send.title_ar, send.deep_link, idTag(send.id)),
+    who ? entity(kind, idTag(who)) : kind,
+    String(send.audience_size ?? 0),
+    badge(STATUS_BADGES[status] || 'badge-pending', t(`notifications.status.${status}`)),
+    `${send.sent_count ?? 0} / ${send.failed_count ?? 0}`,
+    staffTag(send.reviewer_id),
+    formatDateTime(send.created_at),
+    rowActions([t('notifications.actions.view'), 'secondary', () => openSendDetail(send.id)]),
+  );
 }
 
 // buildAudience collects the audience selection from the form.
@@ -548,6 +508,8 @@ export async function sendNotification() {
         if (Number.isFinite(size)) {
           const input = document.getElementById('notif-confirm-size');
           if (input) input.value = String(size);
+          const more = document.getElementById('notif-options');
+          if (more) more.open = true; // the reviewer checks the number there
         }
         showSendError(t('notifications.result.confirmation', { size: size ?? '—' }));
         showSendResult(t('notifications.result.confirmFilled', { size: size ?? '—' }));
@@ -616,7 +578,7 @@ export async function openSendDetail(id) {
     [t('notifications.detail.id'), send.id],
     [t('notifications.detail.created'), send.created_at ? formatDateTime(send.created_at) : null],
     [t('notifications.detail.updated'), send.updated_at ? formatDateTime(send.updated_at) : null],
-    [t('notifications.detail.reviewer'), send.reviewer_id],
+    [t('notifications.detail.reviewer'), send.reviewer_id ? staffName(send.reviewer_id) : null],
     [t('notifications.detail.reason'), send.reason],
     [t('notifications.detail.audience'), audienceLabel(send.audience)],
     [t('notifications.detail.size'), send.audience_size === undefined ? null : String(send.audience_size)],
@@ -630,26 +592,14 @@ export async function openSendDetail(id) {
       ? ''
       : (send.is_test_send ? t('notifications.detail.testYes') : t('notifications.detail.testNo'))],
     [t('notifications.detail.error'), send.error_message],
+    [t('notifications.content.titleAr'), send.title_ar],
+    [t('notifications.content.titleEn'), send.title_en],
+    [t('notifications.content.bodyAr'), send.body_ar],
+    [t('notifications.content.bodyEn'), send.body_en],
   ];
   for (const [label, value] of rows) {
     if (value === undefined || value === null || value === '') continue;
-    const line = el('div', 'detail-line');
-    line.appendChild(el('span', 'muted', `${label}: `));
-    line.appendChild(el('strong', '', value));
-    details.appendChild(line);
-  }
-
-  if (send.title_ar || send.title_en) {
-    const titles = el('div', 'detail-line');
-    titles.appendChild(el('span', 'muted', `${t('notifications.detail.titles')}: `));
-    titles.appendChild(el('strong', '', `${send.title_en || ''} / ${send.title_ar || ''}`));
-    details.appendChild(titles);
-  }
-  if (send.body_ar || send.body_en) {
-    const bodies = el('div', 'detail-line');
-    bodies.appendChild(el('span', 'muted', `${t('notifications.detail.bodies')}: `));
-    bodies.appendChild(el('strong', '', `${send.body_en || ''} / ${send.body_ar || ''}`));
-    details.appendChild(bodies);
+    details.appendChild(detailRow(label, value));
   }
 }
 

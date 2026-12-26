@@ -89,7 +89,7 @@ test('job filters are sent to the API as query parameters', async () => {
 
 test('the job detail dialog shows phones, addresses and the status history', async () => {
   const { env } = await jobsEnv();
-  env.doc.querySelectorAll('#jobs-table tbody tr')[0].querySelector('button').click();
+  env.doc.querySelectorAll('#jobs-table tbody tr')[0].querySelector('.row-actions button').click();
   await new Promise((resolve) => setImmediate(resolve));
 
   assert.equal(env.doc.getElementById('job-detail-dialog').open, true);
@@ -109,7 +109,7 @@ test('job detail renders API values as text only (stored XSS regression)', async
     jobs: [{ ...JOB, customer_name: XSS, recipient: { name: XSS, phone: XSS } }],
     detail: { ...DETAIL, customer_name: XSS, customer_phone: XSS, pickup_address: XSS },
   });
-  env.doc.querySelectorAll('#jobs-table tbody tr')[0].querySelector('button').click();
+  env.doc.querySelectorAll('#jobs-table tbody tr')[0].querySelector('.row-actions button').click();
   await new Promise((resolve) => setImmediate(resolve));
 
   assert.deepEqual(hostileNodes(env.doc), []);
@@ -118,7 +118,7 @@ test('job detail renders API values as text only (stored XSS regression)', async
 
 test('cancelling a job requires a reason and then posts it', async () => {
   const { env, calls } = await jobsEnv();
-  const cancelBtn = env.doc.querySelectorAll('#jobs-table tbody tr')[0].querySelectorAll('button')[1];
+  const cancelBtn = env.doc.querySelectorAll('#jobs-table tbody tr')[0].querySelectorAll('.row-actions button')[1];
   cancelBtn.click();
 
   env.doc.getElementById('job-cancel-submit').click();
@@ -163,7 +163,7 @@ test('the job detail reads the price, package and history the service sends', as
   await env.ctx.openJobDetail(JOB.id);
   const body = env.doc.getElementById('job-detail-body').textContent;
   assert.match(body, /90\.00 EGP/);
-  assert.match(body, /small · fragile/);
+  assert.match(body, /small, fragile/);
   assert.doesNotMatch(body, /\[object Object\]|NaN/);
   assert.match(env.doc.getElementById('job-detail-history').textContent, /2026/);
 });
@@ -181,7 +181,7 @@ test('job actions are offered only where the service accepts them', async () => 
     const job = { ...LIVE_DETAIL, status, payment_method };
     const { env } = await jobsEnv({ jobs: [job], detail: job });
     const row = env.doc.querySelectorAll('#jobs-table tbody tr')[0];
-    assert.equal(row.querySelectorAll('button').length, cancel ? 2 : 1, `${status} row`);
+    assert.equal(row.querySelectorAll('.row-actions button').length, cancel ? 2 : 1, `${status} row`);
     await env.ctx.openJobDetail(job.id);
     assert.equal(env.doc.getElementById('job-detail-cancel-job').hidden, !cancel, `${status} cancel`);
     assert.equal(env.doc.getElementById('job-detail-complete-cod').hidden, !cod, `${status}/${payment_method} cod`);

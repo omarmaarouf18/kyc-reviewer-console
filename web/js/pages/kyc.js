@@ -14,13 +14,14 @@
 import { api, isUnauthorized } from '../core/api.js';
 import { addTranslations, t } from '../core/i18n.js';
 import state from '../core/state.js';
-import { show, hide, el, detailRow } from '../core/dom.js';
+import { badge, detailRow, el, entity, hide, idTag, setBadge, show } from '../core/dom.js';
+import { labelCells, markUpdated, rowActions, tableRow, openRow, rowName } from '../core/ui/table.js';
 import { toast } from '../core/ui/toast.js';
 
 addTranslations('kyc', {
   ar: {
-    title: 'قيد المراجعة',
-    refresh: 'تحديث القائمة',
+    title: 'مراجعة التوثيق',
+    refresh: 'تحديث',
     col: {
       user: 'المستخدم',
       role: 'الدور',
@@ -66,8 +67,8 @@ addTranslations('kyc', {
     },
   },
   en: {
-    title: 'Pending Submissions',
-    refresh: 'Refresh Queue',
+    title: 'Verification',
+    refresh: 'Refresh',
     col: {
       user: 'User',
       role: 'Role',
@@ -136,11 +137,11 @@ export async function loadQueue() {
   const tbody = document.querySelector('#queue-table tbody');
   if (!tbody) return;
   tbody.textContent = '';
+  markUpdated(tbody);
   const rows = Array.isArray(submissions) ? submissions : [];
   state.queueState.submissions = rows;
   state.queueState.selectedIndex = -1;
-  const countBadge = document.getElementById('queue-badge');
-  if (countBadge) countBadge.textContent = `${rows.length}`;
+  setBadge('queue-badge', rows.length);
 
   if (rows.length === 0) {
     const tr = document.createElement('tr');
@@ -154,65 +155,23 @@ export async function loadQueue() {
   }
 
   rows.forEach((s, index) => tbody.appendChild(queueRow(s, index)));
+  labelCells(tbody);
 }
 
 function queueRow(s, index) {
-  const tr = document.createElement('tr');
-  tr.setAttribute('data-index', String(index));
-  tr.classList.add('queue-row');
-
-  const who = document.createElement('td');
-  who.innerHTML = `<strong></strong><br><span class="muted"></span><br><code class="id-tag"></code>`;
-  who.querySelector('strong').textContent = s.username || t('kyc.noUsername');
-  who.querySelector('.muted').textContent = s.email || '';
-  who.querySelector('.id-tag').textContent = s.user_id || '';
-  tr.appendChild(who);
-
-  const role = document.createElement('td');
-  role.textContent = s.role === 'owner' ? t('kyc.owner') : t('kyc.employee');
-  tr.appendChild(role);
-
-  const status = document.createElement('td');
-  status.innerHTML = `<span class="badge badge-pending"></span>`;
-  status.querySelector('.badge').textContent = t('kyc.pending');
-  tr.appendChild(status);
-
-  const docs = document.createElement('td');
   const slots = documentSlots(s);
-  if (!slots.length && s.document_errors?.length) {
-    const err = document.createElement('span');
-    err.className = 'error';
-    err.textContent = s.document_errors.join(', ');
-    docs.appendChild(err);
-  } else {
-    for (const [label, url] of slots) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'link';
-      b.textContent = label;
-      b.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        openDocument(url);
-      });
-      docs.appendChild(b);
-      docs.appendChild(document.createTextNode(' '));
-    }
-  }
-  tr.appendChild(docs);
-
-  const action = document.createElement('td');
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.textContent = t('kyc.open');
-  btn.addEventListener('click', (ev) => {
-    ev.stopPropagation();
-    selectQueueRow(index, true);
-  });
-  action.appendChild(btn);
-  tr.appendChild(action);
-
-  tr.addEventListener('click', () => selectQueueRow(index, true));
-  return tr;
+  const docs = !slots.length && s.document_errors?.length
+    ? el('span', 'error', s.document_errors.join(', '))
+    : rowActions(...slots.map(([name, url]) => [name, 'secondary', () => openDocument(url)]));
+  const tr = tableRow(
+    entity(rowName(s.username || t('kyc.noUsername')), s.email, idTag(s.user_id)),
+    s.role === 'owner' ? t('kyc.owner') : t('kyc.employee'),
+    badge('badge-pending', t('kyc.pending')),
+    docs,
+    rowActions([t('kyc.open'), '', () => selectQueueRow(index, true)]),
+  );
+  tr.setAttribute('data-index', String(index));
+  return openRow(tr, () => selectQueueRow(index, true));
 }
 
 // documentSlots lists the signed document links of a submission (if any).
@@ -221,7 +180,7 @@ function documentSlots(s) {
     [t('kycdocs.idFront'), s.id_front_url],
     [t('kycdocs.idBack'), s.id_back_url],
     [t('kycdocs.selfie'), s.selfie_url],
-    ['Business Proof', s.business_proof_url],
+    [t('kycdocs.business'), s.business_proof_url],
   ].filter(([, url]) => url);
 }
 

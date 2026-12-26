@@ -6,11 +6,15 @@ import { api, tokenKey } from './core/api.js';
 import state from './core/state.js';
 import * as router from './core/router.js';
 import * as i18n from './core/i18n.js';
+import { el, icon } from './core/dom.js';
+import { setFilters } from './core/filters.js';
 import { formatDate } from './core/format.js';
 import * as theme from './core/theme.js';
 import { logout, markActivity, checkIdle, startIdleWatch, wireActivityListeners } from './core/session.js';
 import { openDialog } from './core/ui/dialog.js';
 import { applyRoles, can, reviewerRole } from './core/roles.js';
+import { loadStaff, resetStaff } from './core/staff.js';
+import { wireIdTags } from './core/ui/ids.js';
 import * as codBanner from './core/cod-banner.js';
 
 import * as overview from './pages/overview.js';
@@ -60,9 +64,9 @@ function addShellTranslations() {
       overview: 'نظرة عامة',
       jobs: 'المهام',
       services: 'الخدمات',
-      queue: 'قيد المراجعة',
+      queue: 'مراجعة التوثيق',
       accounts: 'الحسابات',
-      reconciliation: 'النزاعات والمطابقة',
+      reconciliation: 'النزاعات',
       subscriptions: 'الاشتراكات',
       tickets: 'تذاكر الدعم',
       payouts: 'طلبات الصرف',
@@ -71,28 +75,40 @@ function addShellTranslations() {
       notifications: 'الإشعارات',
       team: 'فريق الكونسول',
       approvals: 'طلبات الموافقة',
+      short: { tickets: 'التذاكر' },
+      group: { support: 'خدمة العملاء', review: 'المراجعة', money: 'المالية', system: 'النظام' },
     },
     en: {
       overview: 'Overview',
       jobs: 'Jobs',
       services: 'Services',
-      queue: 'Pending Submissions',
-      accounts: 'Accounts Directory',
-      reconciliation: 'Disputes & Reconciliation',
+      queue: 'Verification',
+      accounts: 'Accounts',
+      reconciliation: 'Disputes',
       subscriptions: 'Subscriptions',
-      tickets: 'Support Tickets',
-      payouts: 'Payout Requests',
+      tickets: 'Support tickets',
+      payouts: 'Payouts',
       audit: 'Audit log',
       versions: 'App versions',
       notifications: 'Notifications',
       team: 'Console team',
       approvals: 'Approval requests',
+      short: { tickets: 'Tickets' },
+      group: { support: 'Customer service', review: 'Review', money: 'Money', system: 'System' },
     },
   });
   i18n.addTranslations('shell', {
     ar: {
       title: 'كونسول الإدارة',
-      tagline: 'خدمة العملاء والإدارة',
+      nav: 'صفحات الكونسول',
+      dailyPages: 'صفحات كل يوم',
+      more: 'المزيد',
+      filters: 'فلترة',
+      closeMenu: 'قفل القايمة',
+      language: 'اللغة: عربي أو English',
+      theme: 'الوضع الفاتح أو الغامق',
+      search: { kind: 'تدوّر في إيه', label: 'اسم أو إيميل أو معرف', labelJobs: 'معرف المهمة', labelTickets: 'رقم التذكرة أو معرف العميل أو المهمة', submit: 'بحث', accounts: 'الحسابات', jobs: 'المهام', tickets: 'التذاكر' },
+      tokenShort: 'رمزك بينتهي {date}',
       signOut: 'تسجيل الخروج',
       tokenExpiry: 'رمز الدخول بتاعك هينتهي يوم {date}. اطلب من الأدمن يجدده قبلها.',
       tokenExpiryAdmin: 'رمز الدخول بتاعك هينتهي يوم {date}. جدده من صفحة فريق الكونسول.',
@@ -100,7 +116,15 @@ function addShellTranslations() {
     },
     en: {
       title: 'Admin Console',
-      tagline: 'Support and management',
+      nav: 'Console pages',
+      dailyPages: 'Daily pages',
+      more: 'More',
+      filters: 'Filters',
+      closeMenu: 'Close the menu',
+      language: 'Language: English or عربي',
+      theme: 'Light or dark',
+      search: { kind: 'Search in', label: 'Name, email or ID', labelJobs: 'Job ID', labelTickets: 'Ticket, customer or job ID', submit: 'Search', accounts: 'Accounts', jobs: 'Jobs', tickets: 'Tickets' },
+      tokenShort: 'Your token expires {date}',
       signOut: 'Sign out',
       tokenExpiry: 'Your token expires on {date}. Ask an admin to renew it before then.',
       tokenExpiryAdmin: 'Your token expires on {date}. Renew it on the Console team page.',
@@ -135,6 +159,13 @@ export function translateShell() {
   for (const node of document.querySelectorAll('[data-i18n-placeholder]')) {
     node.placeholder = i18n.t(node.getAttribute('data-i18n-placeholder'));
   }
+  for (const node of document.querySelectorAll('[data-i18n-label]')) {
+    node.setAttribute('aria-label', i18n.t(node.getAttribute('data-i18n-label')));
+  }
+  // The menu shows icons alone on a small laptop.
+  for (const node of document.querySelectorAll('.nav-item')) {
+    node.title = node.querySelector('[data-i18n]').textContent;
+  }
   // For controls without a visible label.
   for (const node of document.querySelectorAll('[data-i18n-title]')) {
     node.title = i18n.t(node.getAttribute('data-i18n-title'));
@@ -149,7 +180,9 @@ function refreshReviewerIdentityBox() {
   // GET /auth/reviewer/verify answers { id, name, role }.
   const name = (who && (who.name || who.id)) || '';
   const role = reviewerRole();
-  box.textContent = name && role ? `${name} · ${i18n.t(`api.role.${role}`)}` : name;
+  box.textContent = '';
+  if (name) box.appendChild(el('strong', '', name));
+  if (name && role) box.appendChild(el('span', '', i18n.t(`api.role.${role}`)));
 }
 
 const EXPIRY_NOTICE_MS = 14 * 24 * 60 * 60 * 1000;
@@ -163,7 +196,8 @@ function refreshTokenExpiry() {
   box.hidden = !(left <= EXPIRY_NOTICE_MS);
   if (box.hidden) return;
   const key = reviewerRole() === 'admin' ? 'shell.tokenExpiryAdmin' : 'shell.tokenExpiry';
-  box.textContent = i18n.t(key, { date: formatDate(expires) });
+  box.textContent = i18n.t('shell.tokenShort', { date: formatDate(expires) });
+  box.title = i18n.t(key, { date: formatDate(expires) });
 }
 
 function wireLangToggle(btn) {
@@ -174,6 +208,7 @@ function wireLangToggle(btn) {
     i18n.setLanguage(i18n.getLanguage() === 'ar' ? 'en' : 'ar');
     label();
     translateShell();
+    labelSearch();
     refreshReviewerIdentityBox();
     refreshTokenExpiry();
     // The page content is rendered by the page modules (tables, cards,
@@ -189,6 +224,7 @@ export function initShell() {
   addShellTranslations();
   i18n.setLanguage(i18n.detectLanguage());
   translateShell();
+  labelSearch();
   wireLangToggle(document.getElementById('lang-toggle-btn'));
   theme.applyTheme(theme.getTheme());
   theme.wireThemeToggle(document.getElementById('theme-toggle-btn'));
@@ -211,6 +247,8 @@ function wireTabs() {
         router.navigate('overview');
         return;
       }
+      closeNav();
+      showRoute(route);
       for (const [name, t] of Object.entries(tabs)) {
         const section = document.getElementById(t.section);
         if (!section) continue;
@@ -223,8 +261,140 @@ function wireTabs() {
   router.setDefault('overview');
 }
 
+// showRoute names the open page in the phone's top bar and marks it in the bar
+// at the bottom; a page that is not there belongs to "More".
+let shownRoute = '';
+function showRoute(route) {
+  let inBar = false;
+  for (const btn of document.querySelectorAll('.bottom-item[data-route]')) {
+    const open = btn.dataset.route === route;
+    btn.classList.toggle('active', open);
+    inBar ||= open;
+  }
+  document.getElementById('nav-open-btn').classList.toggle('active', !inBar);
+  document.getElementById('topbar-title').textContent = i18n.t(`nav.${route}`);
+  document.getElementById('console-topbar').dataset.route = route;
+  countFilters();
+  if (shownRoute && shownRoute !== route) globalThis.scrollTo?.(0, 0);
+  if (shownRoute !== route) setSearch(false);
+  shownRoute = route;
+}
+
+// On a phone the menu covers the page.
+function setNav(open) {
+  document.getElementById('sidebar').classList.toggle('is-open', open);
+  document.getElementById('nav-backdrop').hidden = !open;
+  document.getElementById('nav-open-btn').setAttribute('aria-expanded', String(open));
+}
+const closeNav = () => setNav(false);
+
+function setSearch(open) {
+  document.getElementById('console-topbar').classList.toggle('is-searching', open);
+  document.getElementById('search-toggle-btn').setAttribute('aria-expanded', String(open));
+}
+
+function wirePhoneShell() {
+  const opener = document.getElementById('nav-open-btn');
+  const closer = document.getElementById('nav-close-btn');
+  const sidebar = document.getElementById('sidebar');
+  const dismiss = () => { closeNav(); opener.focus(); };
+  opener.addEventListener('click', () => { setNav(true); closer.focus(); });
+  closer.addEventListener('click', dismiss);
+  document.getElementById('nav-backdrop').addEventListener('click', dismiss);
+  sidebar.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sidebar.classList.contains('is-open')) dismiss(); });
+  for (const btn of document.querySelectorAll('.bottom-item[data-route]')) {
+    btn.addEventListener('click', () => router.navigate(btn.dataset.route));
+  }
+  const search = document.getElementById('search-toggle-btn');
+  search.addEventListener('click', () => {
+    const open = search.getAttribute('aria-expanded') !== 'true';
+    setSearch(open);
+    if (open) document.getElementById('global-search-input').focus();
+  });
+  // Language, theme, name and sign-out sit in the menu on a phone.
+  const phone = globalThis.matchMedia?.('(max-width: 60rem)');
+  if (!phone) return;
+  const actions = document.getElementById('topbar-actions');
+  const place = () => (phone.matches ? sidebar : document.getElementById('console-topbar')).appendChild(actions);
+  phone.addEventListener('change', () => { closeNav(); place(); });
+  place();
+}
+
+const SEARCH_INPUTS = { accounts: 'accounts-search-input', jobs: 'jobs-id-input', tickets: 'tickets-search-input' };
+const SEARCH_LABELS = { accounts: 'shell.search.label', jobs: 'shell.search.labelJobs', tickets: 'shell.search.labelTickets' };
+
+function labelSearch() {
+  const input = document.getElementById('global-search-input');
+  input.placeholder = i18n.t(SEARCH_LABELS[document.getElementById('global-search-kind').value]);
+  input.setAttribute('aria-label', input.placeholder);
+}
+
+// The search at the top opens a page with only its own filter set.
+function wireGlobalSearch() {
+  const kind = document.getElementById('global-search-kind');
+  const input = document.getElementById('global-search-input');
+  kind.addEventListener('change', labelSearch);
+  document.getElementById('global-search').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+    const page = kind.value;
+    setFilters(page, { [SEARCH_INPUTS[page]]: text });
+    pages[page].applyFilters({ load: false });
+    setSearch(false);
+    router.navigate(page);
+  });
+}
+
+// countFilters shows on each filter button how many of the folded filters are
+// set, so a short list on a phone explains itself.
+function countFilters() {
+  for (const btn of document.querySelectorAll('.filter-toggle')) {
+    const set = [...btn.parentNode.querySelectorAll('.field input, .field select')].slice(1).filter((c) => c.value).length;
+    const pill = btn.querySelector('.pill');
+    pill.textContent = String(set);
+    pill.hidden = !set;
+  }
+}
+
+function filterToggle(form) {
+  const btn = el('button', 'secondary filter-toggle');
+  btn.type = 'button';
+  btn.setAttribute('aria-expanded', 'false');
+  const text = el('span', '', i18n.t('shell.filters'));
+  text.setAttribute('data-i18n', 'shell.filters');
+  const pill = el('span', 'pill', '0');
+  pill.hidden = true;
+  btn.append(icon('filter'), text, pill);
+  const open = (on) => {
+    form.classList.toggle('is-open', on);
+    btn.setAttribute('aria-expanded', String(on));
+  };
+  btn.addEventListener('click', () => open(!form.classList.contains('is-open')));
+  form.addEventListener('submit', (e) => {
+    countFilters();
+    if (e.submitter) open(false); // the search button, not a choice in a list
+  });
+  return btn;
+}
+
+// A choice in a filter list applies at once; typed text waits for the button.
+// On a phone everything after the first field folds behind one button.
+function wireFilters() {
+  for (const form of document.querySelectorAll('form.toolbar')) {
+    for (const control of form.querySelectorAll('select, input[type="date"]')) {
+      control.addEventListener('change', () => form.requestSubmit());
+    }
+    const fields = form.querySelectorAll('.field');
+    if (fields.length > 1) form.insertBefore(filterToggle(form), fields[1]);
+  }
+}
+
 export function wireAll() {
   wireTabs();
+  wirePhoneShell();
+  wireGlobalSearch();
+  wireFilters();
   for (const page of Object.values(pages)) {
     if (typeof page.wire === 'function') page.wire();
   }
@@ -275,6 +445,8 @@ async function onLoginSubmit(e) {
 // may use.
 function setReviewer(reviewer) {
   state.currentReviewer = reviewer;
+  resetStaff();
+  loadStaff();
   applyRoles();
   notifications.resetAudience();
   refreshReviewerIdentityBox();
@@ -313,6 +485,7 @@ export async function bootstrapSession() {
 // first paint is already in the right direction and palette.
 export function boot() {
   initShell();
+  wireIdTags();
   wireActivityListeners();
   wireAll();
   router.install();

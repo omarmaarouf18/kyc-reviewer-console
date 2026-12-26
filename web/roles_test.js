@@ -42,7 +42,7 @@ async function signIn(role, overrides = {}) {
 
 const hiddenTabs = (env) => ['queue', 'accounts', 'jobs', 'reconciliation', 'subscriptions', 'services', 'tickets', 'payouts', 'audit', 'versions', 'notifications', 'team']
   .filter((n) => env.doc.getElementById(`tab-${n}-btn`).hidden);
-const buttons = (env, selector) => env.doc.querySelectorAll(selector).map((tr) => tr.querySelectorAll('button').map((b) => b.textContent));
+const buttons = (env, selector) => env.doc.querySelectorAll(selector).map((tr) => tr.querySelectorAll('.row-actions button').map((b) => b.textContent));
 
 test('the navigation shows only the pages of the level', async () => {
   for (const [role, hidden] of [
@@ -59,7 +59,7 @@ test('the navigation shows only the pages of the level', async () => {
 
 test('the header names the level', async () => {
   const { env } = await signIn('manager');
-  assert.match(env.doc.getElementById('reviewer-identity').textContent, /^Rana · (manager|الإدارة)$/);
+  assert.match(env.doc.getElementById('reviewer-identity').textContent, /^Rana(manager|الإدارة)$/);
   const old = await signIn(undefined);
   assert.equal(old.env.doc.getElementById('reviewer-identity').textContent, 'Rana');
 });

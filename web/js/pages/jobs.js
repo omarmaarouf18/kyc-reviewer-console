@@ -6,15 +6,15 @@
 // XSS rule: every API value reaches the DOM through textContent only.
 
 import { api, isUnauthorized, readError } from '../core/api.js';
-import { show, hide, el, badge } from '../core/dom.js';
-import { num, formatDateTime } from '../core/format.js';
+import { badge, el, entity, hide, idTag, show } from '../core/dom.js';
+import { num, formatDateTime, formatMoney, joinList } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
 import { label } from '../core/labels.js';
 import { askApproval, askText } from '../core/approvals.js';
 import { can } from '../core/roles.js';
 import state from '../core/state.js';
 import { openDialog, closeDialog, confirmWithReason } from '../core/ui/dialog.js';
-import { tableController, changePage } from '../core/ui/table.js';
+import { changePage, rowActions, tableController, tableRow, openRow, rowName } from '../core/ui/table.js';
 
 addTranslations('jobs', {
   ar: {
@@ -55,11 +55,12 @@ addTranslations('jobs', {
       unknown: 'حالة مش معروفة',
     },
     payment: {
-      cod: 'نقدًا عند الاستلام',
+      cod: 'كاش عند الاستلام',
       wallet: 'محفظة',
       unknown: 'غير معروف',
     },
     detail: {
+      open: 'التفاصيل',
       title: 'تفاصيل المهمة',
       close: 'إغلاق',
       cancelJob: 'إلغاء المهمة',
@@ -81,7 +82,6 @@ addTranslations('jobs', {
       created: 'أُنشئت',
       updated: 'آخر تحديث',
       noHistory: 'لا يوجد سجل.',
-      noNotifications: 'لا توجد إشعارات.',
       notifications: 'الإشعارات الأخيرة',
       viewFailed: 'فشل تحميل تفاصيل المهمة: {error}',
       loadFailed: 'فشل تحميل المهام: {error}',
@@ -159,6 +159,7 @@ addTranslations('jobs', {
       unknown: 'Unknown',
     },
     detail: {
+      open: 'Details',
       title: 'Job details',
       close: 'Close',
       cancelJob: 'Cancel job',
@@ -180,7 +181,6 @@ addTranslations('jobs', {
       created: 'Created',
       updated: 'Updated',
       noHistory: 'No history.',
-      noNotifications: 'No notifications.',
       notifications: 'Recent notifications',
       viewFailed: 'Failed to load job details: {error}',
       loadFailed: 'Failed to load jobs: {error}',
@@ -260,7 +260,7 @@ function flagsText(flags) {
     const name = FLAG_NAMES.includes(key) ? t(`jobs.flag.${key}`) : key;
     parts.push(typeof value === 'string' ? `${name}: ${value}` : name);
   }
-  return parts.join(' · ') || '—';
+  return joinList(parts) || '—';
 }
 
 const FLAG_NAMES = ['distance_review', 'escrow_failure_reason', 'reconciliation_note', 'cancellation_reason', 'cancellation_request_reason'];
@@ -269,7 +269,7 @@ const FLAG_NAMES = ['distance_review', 'escrow_failure_reason', 'reconciliation_
 function packageText(job) {
   const pkg = job.package || job.package_details;
   if (!pkg) return '—';
-  return [pkg.description, pkg.size, pkg.notes].filter(Boolean).join(' · ') || '—';
+  return joinList([pkg.description, pkg.size, pkg.notes].filter(Boolean)) || '—';
 }
 
 // jobPrice picks the figure to show: `price` is an object of the suggested
@@ -295,10 +295,9 @@ function statusBadge(status) {
   return badge(className, t(`jobs.status.${key}`));
 }
 
-function paymentBadge(method) {
-  if (method === 'cod') return badge('badge-cod', t('jobs.payment.cod'));
-  if (method === 'wallet') return badge('badge-wallet', t('jobs.payment.wallet'));
-  return badge('badge-free', t('jobs.payment.unknown'));
+// The payment method is a fact, not a state, so it is plain text.
+function paymentText(method) {
+  return t(`jobs.payment.${method === 'cod' || method === 'wallet' ? method : 'unknown'}`);
 }
 
 export async function loadJobs() {
@@ -353,69 +352,22 @@ export async function loadJobs() {
 }
 
 function jobRow(job) {
-  const tr = document.createElement('tr');
-
-  const idTd = document.createElement('td');
-  idTd.appendChild(el('code', 'id-tag', job.id || ''));
-  tr.appendChild(idTd);
-
-  const statusTd = document.createElement('td');
-  statusTd.appendChild(statusBadge(job.status));
-  if (job.sub_status) {
-    statusTd.appendChild(document.createTextNode(' '));
-    statusTd.appendChild(el('span', 'muted small', label('subStatus', job.sub_status)));
-  }
-  tr.appendChild(statusTd);
-
-  const customerTd = document.createElement('td');
-  customerTd.appendChild(el('strong', '', job.customer_name || '—'));
-  customerTd.appendChild(document.createTextNode(' '));
-  customerTd.appendChild(el('code', 'id-tag', job.user_id || job.customer_id || ''));
-  tr.appendChild(customerTd);
-
-  const recipientTd = document.createElement('td');
   const recipient = job.recipient || {};
-  recipientTd.appendChild(el('span', '', recipient.name || '—'));
-  if (recipient.phone) {
-    recipientTd.appendChild(document.createElement('br'));
-    recipientTd.appendChild(el('code', 'id-tag nowrap', recipient.phone));
-  }
-  tr.appendChild(recipientTd);
-
-  const priceTd = document.createElement('td');
   const price = job.agreed_price ?? job.suggested_price;
-  priceTd.appendChild(el('strong', '', price === undefined || price === null ? '—' : `${num(price).toFixed(2)} EGP`));
-  tr.appendChild(priceTd);
-
-  const paymentTd = document.createElement('td');
-  paymentTd.appendChild(paymentBadge(job.payment_method));
-  tr.appendChild(paymentTd);
-
-  const createdTd = document.createElement('td');
-  createdTd.className = 'muted small';
-  createdTd.textContent = formatDateTime(job.created_at);
-  tr.appendChild(createdTd);
-
-  const actionTd = document.createElement('td');
-  const viewBtn = document.createElement('button');
-  viewBtn.type = 'button';
-  viewBtn.className = 'btn-sm secondary';
-  viewBtn.textContent = t('jobs.detail.title');
-  viewBtn.addEventListener('click', () => openJobDetail(job.id));
-  actionTd.appendChild(viewBtn);
-
-  if (CANCELLABLE.has(job.status)) {
-    const cancelBtn = document.createElement('button');
-    cancelBtn.type = 'button';
-    cancelBtn.className = 'btn-sm danger';
-    cancelBtn.textContent = askText(t('jobs.detail.cancelJob'), canCancel(job));
-    cancelBtn.addEventListener('click', () => openJobCancelDialog(job));
-    actionTd.appendChild(cancelBtn);
-  }
-
-  tr.appendChild(actionTd);
-
-  return tr;
+  const tr = tableRow(
+    idTag(job.id),
+    [statusBadge(job.status), job.sub_status ? el('div', 'muted small', label('subStatus', job.sub_status)) : null],
+    entity(rowName(job.customer_name || '—'), idTag(job.user_id || job.customer_id)),
+    entity(recipient.name || '—', recipient.phone ? el('code', 'nowrap', recipient.phone) : null),
+    el('strong', 'nowrap', price === undefined || price === null ? '—' : formatMoney(price)),
+    paymentText(job.payment_method),
+    el('span', 'nowrap', formatDateTime(job.created_at)),
+    rowActions(
+      [t('jobs.detail.open'), '', () => openJobDetail(job.id)],
+      CANCELLABLE.has(job.status) && [askText(t('jobs.detail.cancelJob'), canCancel(job)), 'danger', () => openJobCancelDialog(job)],
+    ),
+  );
+  return openRow(tr, () => openJobDetail(job.id));
 }
 
 // openJobDetail loads the full job model and fills the detail dialog.
@@ -490,7 +442,6 @@ function renderJobBody(job) {
   const body = document.getElementById('job-detail-body');
   if (!body) return;
   body.textContent = '';
-  body.appendChild(el('div', 'detail-row', ''));
   body.appendChild(detail('jobs.detail.customer', job.customer_name || '—'));
   body.appendChild(detail('jobs.detail.customerPhone', job.customer_phone || '—', 'code'));
   body.appendChild(detail('jobs.detail.courier', job.courier_name || job.courier || '—'));
@@ -501,9 +452,9 @@ function renderJobBody(job) {
   if (job.recipient?.phone) body.appendChild(detail('jobs.detail.recipientPhone', job.recipient.phone, 'code'));
   body.appendChild(detail('jobs.detail.package', packageText(job)));
   const price = jobPrice(job);
-  body.appendChild(detail('jobs.detail.price', price === undefined || price === null ? '—' : `${num(price).toFixed(2)} EGP`));
+  body.appendChild(detail('jobs.detail.price', price === undefined || price === null ? '—' : formatMoney(price)));
   body.appendChild(detail('jobs.detail.payment', label('payment', job.payment_method)));
-  body.appendChild(detail('jobs.detail.escrow', job.locked_escrow_amount === undefined ? '—' : `${num(job.locked_escrow_amount).toFixed(2)} EGP`));
+  body.appendChild(detail('jobs.detail.escrow', job.locked_escrow_amount === undefined ? '—' : formatMoney(job.locked_escrow_amount)));
   const flags = job.reconciliation || job.reconciliation_flags;
   body.appendChild(detail('jobs.detail.reconciliation', flagsText(flags)));
   body.appendChild(detail('jobs.detail.created', dateText(job.created_at)));
@@ -674,7 +625,7 @@ export function wire() {
   if (form) {
     form.addEventListener('submit', (e) => {
       e.preventDefault();
-      applyJobFilters();
+      applyFilters();
     });
   }
   const reset = document.getElementById('jobs-reset-btn');
@@ -684,7 +635,7 @@ export function wire() {
     document.getElementById('jobs-status-filter').value = '';
     document.getElementById('jobs-from-input').value = '';
     document.getElementById('jobs-to-input').value = '';
-    applyJobFilters();
+    applyFilters();
   });
 
   const prev = document.getElementById('jobs-prev-btn');
@@ -721,7 +672,8 @@ export function wire() {
   if (codSubmit) codSubmit.addEventListener('click', submitJobCod);
 }
 
-function applyJobFilters() {
+// applyFilters reads the filter form into the state of the page.
+export function applyFilters({ load = true } = {}) {
   const st = state.jobsState;
   st.jobId = document.getElementById('jobs-id-input').value.trim();
   st.customerId = document.getElementById('jobs-customer-input').value.trim();
@@ -729,5 +681,5 @@ function applyJobFilters() {
   st.from = document.getElementById('jobs-from-input').value;
   st.to = document.getElementById('jobs-to-input').value;
   st.page = 1;
-  loadJobs();
+  if (load) loadJobs();
 }

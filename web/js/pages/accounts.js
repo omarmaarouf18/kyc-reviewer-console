@@ -2,7 +2,7 @@
 // suspend / reactivate with mandatory reason, KYC docs viewer entry point.
 
 import { api, isUnauthorized, readError } from '../core/api.js';
-import { show, hide, el, detailRow, badge, verificationBadgeClass } from '../core/dom.js';
+import { badge, detailRow, el, entity, hide, idTag, note, show, verificationBadgeClass } from '../core/dom.js';
 import { formatDate } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
 import { label, verificationLabel } from '../core/labels.js';
@@ -10,7 +10,7 @@ import { askApproval, askText } from '../core/approvals.js';
 import { can } from '../core/roles.js';
 import state from '../core/state.js';
 import { openDialog, closeDialog } from '../core/ui/dialog.js';
-import { tableController, changePage } from '../core/ui/table.js';
+import { changePage, rowActions, tableController, tableRow, openRow, rowName } from '../core/ui/table.js';
 import { openUserDocsDialog } from './kycdocs.js';
 import { toast } from '../core/ui/toast.js';
 
@@ -51,7 +51,6 @@ addTranslations('accounts', {
     noName: '(من غير اسم)',
     empty: 'مفيش حسابات بالبحث ده.',
     loadFailed: 'الحسابات ما اتحملتش: {error}',
-    reason: 'السبب: {reason}',
     docs: 'المستندات',
     suspendAction: 'إيقاف…',
     reactivateAction: 'إعادة تفعيل…',
@@ -112,7 +111,6 @@ addTranslations('accounts', {
     noName: '(no username)',
     empty: 'No accounts match this search.',
     loadFailed: 'Failed to load accounts: {error}',
-    reason: 'Reason: {reason}',
     docs: 'Documents',
     suspendAction: 'Suspend…',
     reactivateAction: 'Reactivate…',
@@ -179,7 +177,7 @@ export async function loadAccounts() {
   table.renderRows({
     rows: accounts,
     colCount: 6,
-    emptyText: 'No matching accounts found.',
+    emptyText: t('accounts.empty'),
     renderRow: accountRow,
   });
 
@@ -187,89 +185,26 @@ export async function loadAccounts() {
 }
 
 function accountRow(acc) {
-  const tr = document.createElement('tr');
-
-  // User Info
-  const userTd = document.createElement('td');
-  userTd.innerHTML = `<strong></strong><br><span class="muted"></span><br><code class="id-tag"></code>`;
-  userTd.querySelector('strong').textContent = acc.username || t('accounts.noName');
-  userTd.querySelector('.muted').textContent = acc.email || '';
-  userTd.querySelector('.id-tag').textContent = acc.id || '';
-  tr.appendChild(userTd);
-
-  // Role
-  const roleTd = document.createElement('td');
-  roleTd.textContent = label('role', acc.role);
-  tr.appendChild(roleTd);
-
-  // Verification
-  const kycTd = document.createElement('td');
-  const vStatus = acc.kyc_status || acc.kye_status;
-  kycTd.appendChild(vStatus ? badge(verificationBadgeClass(vStatus), verificationLabel(vStatus)) : el('span', 'muted', verificationLabel(vStatus)));
-  tr.appendChild(kycTd);
-
-  // Standing / Account Status
-  const standingTd = document.createElement('td');
-  const isSuspended = acc.account_status === 'suspended' || !acc.is_active;
-  if (isSuspended) {
-    standingTd.appendChild(badge('badge-suspended', t('label.account.suspended')));
-    if (acc.suspension_reason) {
-      const reasonSpan = document.createElement('div');
-      reasonSpan.className = 'reason-note';
-      reasonSpan.textContent = t('accounts.reason', { reason: acc.suspension_reason });
-      standingTd.appendChild(reasonSpan);
-    }
-  } else {
-    standingTd.appendChild(badge('badge-active', t('label.account.active')));
-  }
-  tr.appendChild(standingTd);
-
-  // Created Date
-  const dateTd = document.createElement('td');
-  dateTd.className = 'muted small';
-  dateTd.textContent = formatDate(acc.created_at);
-  tr.appendChild(dateTd);
-
-  // Actions
-  const actionTd = document.createElement('td');
-  const kycDocsBtn = document.createElement('button');
-  kycDocsBtn.type = 'button';
-  kycDocsBtn.className = 'btn-sm secondary';
-  kycDocsBtn.textContent = t('accounts.docs');
-  kycDocsBtn.addEventListener('click', (ev) => {
-    ev.stopPropagation();
-    openUserDocsDialog(acc);
-  });
-  if (can('manager')) actionTd.appendChild(kycDocsBtn);
-
-  if (isSuspended) {
-    const reactivateBtn = document.createElement('button');
-    reactivateBtn.type = 'button';
-    reactivateBtn.className = 'btn-sm';
-    reactivateBtn.textContent = askText(t('accounts.reactivateAction'));
-    reactivateBtn.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      openReactivateDialog(acc);
-    });
-    actionTd.appendChild(reactivateBtn);
-  } else {
-    const suspendBtn = document.createElement('button');
-    suspendBtn.type = 'button';
-    suspendBtn.className = 'btn-sm danger';
-    suspendBtn.textContent = askText(t('accounts.suspendAction'));
-    suspendBtn.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      openSuspendDialog(acc);
-    });
-    actionTd.appendChild(suspendBtn);
-  }
-  tr.appendChild(actionTd);
-
+  const suspended = acc.account_status === 'suspended' || !acc.is_active;
+  const verification = acc.kyc_status || acc.kye_status;
+  const tr = tableRow(
+    entity(rowName(acc.username || t('accounts.noName')), acc.email, idTag(acc.id)),
+    label('role', acc.role),
+    verification ? badge(verificationBadgeClass(verification), verificationLabel(verification)) : el('span', 'muted', verificationLabel(verification)),
+    [
+      badge(suspended ? 'badge-suspended' : 'badge-active', t(suspended ? 'label.account.suspended' : 'label.account.active')),
+      suspended && acc.suspension_reason ? note(acc.suspension_reason) : null,
+    ],
+    el('span', 'nowrap', formatDate(acc.created_at)),
+    rowActions(
+      can('manager') && [t('accounts.docs'), 'secondary', () => openUserDocsDialog(acc)],
+      suspended
+        ? [askText(t('accounts.reactivateAction')), 'secondary', () => openReactivateDialog(acc)]
+        : [askText(t('accounts.suspendAction')), 'danger', () => openSuspendDialog(acc)],
+    ),
+  );
   // The whole row opens the account drawer.
-  tr.classList.add('account-row');
-  tr.addEventListener('click', () => openAccountDrawer(acc));
-
-  return tr;
+  return openRow(tr, () => openAccountDrawer(acc));
 }
 
 // openAccountDrawer shows the account detail drawer (overlay) with the
@@ -466,6 +401,10 @@ export function wire() {
   if (drawerClose) drawerClose.addEventListener('click', closeAccountDrawer);
   const drawerBackdrop = document.getElementById('account-drawer-backdrop');
   if (drawerBackdrop) drawerBackdrop.addEventListener('click', closeAccountDrawer);
+  document.addEventListener('keydown', (e) => {
+    // An open dialog takes the key first.
+    if (e.key === 'Escape' && !document.querySelector('dialog[open]')) closeAccountDrawer();
+  });
 
   const suspendCancel = document.getElementById('suspend-cancel');
   if (suspendCancel) suspendCancel.addEventListener('click', () => closeDialog('suspend-dialog'));
@@ -478,11 +417,12 @@ export function wire() {
   if (reactivateSubmit) reactivateSubmit.addEventListener('click', submitReactivate);
 }
 
-function applyFilters() {
+// applyFilters reads the filter form into the state of the page.
+export function applyFilters({ load = true } = {}) {
   const st = state.accountsState;
   st.search = document.getElementById('accounts-search-input').value.trim();
   st.role = document.getElementById('accounts-role-filter').value;
   st.status = document.getElementById('accounts-status-filter').value;
   st.page = 1;
-  loadAccounts();
+  if (load) loadAccounts();
 }

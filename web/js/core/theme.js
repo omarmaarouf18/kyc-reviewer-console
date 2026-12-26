@@ -56,8 +56,8 @@ export function applyTheme(theme) {
 export function wireThemeToggle(btn) {
   if (!btn) return;
   const label = () => {
-    btn.textContent = getTheme() === 'dark' ? '☀' : '☾';
-    btn.title = getTheme() === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+    // The icon follows html[data-theme] in the stylesheet.
+    btn.setAttribute('aria-pressed', String(getTheme() === 'dark'));
   };
   label();
   btn.addEventListener('click', () => setTheme(getTheme() === 'dark' ? 'light' : 'dark') || label());

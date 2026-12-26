@@ -88,8 +88,8 @@ test('an unavailable audit source is shown as such', async () => {
   await env.ctx.loadAudit();
 
   const strip = env.doc.getElementById('audit-sources').textContent;
-  assert.match(strip, /Notifications: unavailable/);
-  assert.match(strip, /Jobs and subscriptions: ok/);
+  assert.match(strip, /No answer from: Notifications\./);
+  assert.doesNotMatch(strip, /Jobs and subscriptions/);
 });
 
 test('audit filters are sent to the API as query parameters', async () => {
@@ -128,7 +128,7 @@ test('the version policy card shows the current policy', async () => {
   const card = env.doc.getElementById('versions-card').textContent;
   assert.match(card, /1\.5\.2/);
   assert.match(card, /1\.4\.0/);
-  assert.match(card, /not enforced/);
+  assert.match(card, /Not enforced/);
 
   const link = env.doc.getElementById('versions-card').querySelector('a');
   assert.equal(link.getAttribute('href'), VERSION.download_url);

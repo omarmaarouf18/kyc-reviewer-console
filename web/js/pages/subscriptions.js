@@ -12,14 +12,15 @@
 // XSS rule: every API value reaches the DOM through textContent only.
 
 import { api, isUnauthorized, readError } from '../core/api.js';
-import { badge, el, show, hide } from '../core/dom.js';
+import { badge, el, entity, hide, idTag, note, setBadge, show } from '../core/dom.js';
 import { formatDate, formatDateTime } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
 import { label } from '../core/labels.js';
 import { askApproval, askText } from '../core/approvals.js';
 import { can } from '../core/roles.js';
+import { loadStaff, staffTag } from '../core/staff.js';
 import state from '../core/state.js';
-import { tableController, changePage } from '../core/ui/table.js';
+import { changePage, rowActions, tableController, tableRow } from '../core/ui/table.js';
 import { openDialog, closeDialog } from '../core/ui/dialog.js';
 import { toast } from '../core/ui/toast.js';
 
@@ -48,7 +49,7 @@ addTranslations('subscriptions', {
       activate: 'تفعيل…',
     },
     col: {
-      tenant: 'معرف التاجر',
+      tenant: 'التاجر',
       tier: 'حالة الباقة',
       started: 'بدأت',
       expires: 'تنتهي',
@@ -114,7 +115,7 @@ addTranslations('subscriptions', {
       activate: 'Activate…',
     },
     col: {
-      tenant: 'Tenant ID',
+      tenant: 'Tenant',
       tier: 'Tier status',
       started: 'Started at',
       expires: 'Expires at',
@@ -198,8 +199,7 @@ export async function loadSubscriptionQueue() {
   st.rows = queue;
 
   // The nav badge counts the requests awaiting verification.
-  const countBadge = document.getElementById('subscriptions-badge');
-  if (countBadge) countBadge.textContent = `${st.total}`;
+  setBadge('subscriptions-badge', st.total);
 
   const table = tableController({
     tbody: document.querySelector('#subscriptions-queue-table tbody'),
@@ -221,59 +221,20 @@ export async function loadSubscriptionQueue() {
 
 // subscriptionQueueRow renders one pending upgrade request.
 function subscriptionQueueRow(s) {
-  const tr = document.createElement('tr');
-
-  const tenantTd = document.createElement('td');
-  tenantTd.appendChild(el('strong', '', s.tenant_name || s.tenant_id || '—'));
-  tenantTd.appendChild(document.createElement('br'));
-  tenantTd.appendChild(el('code', 'id-tag', s.tenant_id || ''));
-  tr.appendChild(tenantTd);
-
-  const planTd = document.createElement('td');
-  planTd.appendChild(badge(TIER_BADGES[s.tier] || 'badge-free', label('tier', s.requested_plan || s.tier || 'free')));
-  if (s.status) {
-    planTd.appendChild(document.createElement('br'));
-    planTd.appendChild(el('span', 'muted small', label('tier', s.status)));
-  }
-  tr.appendChild(planTd);
-
-  const requestedTd = document.createElement('td');
-  requestedTd.className = 'muted small';
-  requestedTd.textContent = formatDateTime(s.requested_at);
-  tr.appendChild(requestedTd);
-
-  const contactTd = document.createElement('td');
   const contact = s.owner_contact || {};
-  if (contact.name) contactTd.appendChild(el('strong', '', contact.name));
-  if (contact.company_name && contact.company_name !== s.tenant_name) {
-    if (contact.name) contactTd.appendChild(document.createElement('br'));
-    contactTd.appendChild(el('span', 'muted small', contact.company_name));
-  }
-  if (contact.username) {
-    if (contactTd.childNodes.length) contactTd.appendChild(document.createElement('br'));
-    contactTd.appendChild(el('span', '', `@${contact.username}`));
-  }
-  if (contact.email) {
-    if (contactTd.childNodes.length) contactTd.appendChild(document.createElement('br'));
-    contactTd.appendChild(el('span', 'muted small', contact.email));
-  }
-  if (contact.phone) {
-    if (contactTd.childNodes.length) contactTd.appendChild(document.createElement('br'));
-    contactTd.appendChild(el('code', 'id-tag nowrap', contact.phone));
-  }
-  if (!contactTd.childNodes.length) contactTd.appendChild(el('span', 'muted', '—'));
-  tr.appendChild(contactTd);
-
-  const actionTd = document.createElement('td');
-  const activateBtn = document.createElement('button');
-  activateBtn.type = 'button';
-  activateBtn.className = 'btn-sm';
-  activateBtn.textContent = askText(t('subscriptions.queue.activate'));
-  activateBtn.addEventListener('click', () => openActivateSubDialog(s));
-  actionTd.appendChild(activateBtn);
-  tr.appendChild(actionTd);
-
-  return tr;
+  const company = contact.company_name !== s.tenant_name ? contact.company_name : '';
+  const names = [contact.name, company, contact.username && `@${contact.username}`].filter(Boolean);
+  const hasContact = names.length || contact.email || contact.phone;
+  return tableRow(
+    entity(s.tenant_name || s.tenant_id || '—', idTag(s.tenant_id)),
+    [badge(TIER_BADGES[s.tier] || 'badge-free', label('tier', s.requested_plan || s.tier || 'free')),
+      s.status ? el('div', 'muted small', label('tier', s.status)) : null],
+    el('span', 'nowrap', formatDateTime(s.requested_at)),
+    hasContact
+      ? entity(names.shift() || '—', ...names, contact.email, contact.phone ? el('code', 'nowrap', contact.phone) : null)
+      : el('span', 'muted', '—'),
+    rowActions([askText(t('subscriptions.queue.activate')), '', () => openActivateSubDialog(s)]),
+  );
 }
 
 // showSubscriptionsView switches between the upgrade queue (default) and the
@@ -320,6 +281,7 @@ export async function loadSubscriptions() {
     const res = await api(`/api/subscriptions?${params.toString()}`);
     if (!res.ok) throw new Error(`subscriptions request failed (${res.status})`);
     data = await res.json();
+    await loadStaff();
   } catch (e) {
     if (isUnauthorized(e)) return;
     const err = document.getElementById('subscriptions-error');
@@ -353,66 +315,26 @@ export async function loadSubscriptions() {
 }
 
 function subscriptionRow(s) {
-  const tr = document.createElement('tr');
-
-  // Tenant ID
-  const tenantTd = document.createElement('td');
-  tenantTd.appendChild(el('strong', '', s.tenant_id || '—'));
-  tenantTd.appendChild(document.createElement('br'));
-  tenantTd.appendChild(el('code', 'id-tag', s.id || ''));
-  tr.appendChild(tenantTd);
-
-  // Tier Status
-  const tierTd = document.createElement('td');
-  tierTd.appendChild(badge(TIER_BADGES[s.tier] || 'badge-free', label('tier', s.tier || 'free')));
-  tr.appendChild(tierTd);
-
-  // Started At
-  const startedTd = document.createElement('td');
-  startedTd.textContent = formatDate(s.started_at);
-  tr.appendChild(startedTd);
-
-  // Expires At
-  const expiresTd = document.createElement('td');
-  expiresTd.textContent = s.expires_at ? formatDate(s.expires_at) : t('subscriptions.noExpiry');
-  tr.appendChild(expiresTd);
-
-  // Audit Notes
-  const notesTd = document.createElement('td');
-  notesTd.className = 'small';
-  for (const [label, who] of [[t('subscriptions.activatedBy'), s.activated_by], [t('subscriptions.revokedBy'), s.revoked_by]]) {
+  const notes = [];
+  for (const [key, who] of [['activatedBy', s.activated_by], ['revokedBy', s.revoked_by]]) {
     if (!who) continue;
-    notesTd.appendChild(el('span', 'muted', `${label}:`));
-    notesTd.appendChild(document.createTextNode(' '));
-    notesTd.appendChild(el('code', '', who));
-    notesTd.appendChild(document.createElement('br'));
+    const line = el('div', 'small', `${t(`subscriptions.${key}`)}: `);
+    line.appendChild(staffTag(who));
+    notes.push(line);
   }
-  if (s.reason) notesTd.appendChild(el('em', '', s.reason));
-  if (!s.activated_by && !s.revoked_by && !s.reason) notesTd.textContent = '—';
-  tr.appendChild(notesTd);
-
-  // Action
-  const actionTd = document.createElement('td');
-  if (s.tier === 'pending_payment' || s.tier === 'free' || s.tier === 'cancelled') {
-    const actBtn = document.createElement('button');
-    actBtn.type = 'button';
-    actBtn.className = 'btn-sm';
-    actBtn.textContent = askText(t('subscriptions.activate.submit'));
-    actBtn.addEventListener('click', () => openActivateSubDialog(s));
-    actionTd.appendChild(actBtn);
-  }
-  if (s.tier === 'paid' || s.tier === 'pending_payment') {
-    const revBtn = document.createElement('button');
-    revBtn.type = 'button';
-    revBtn.className = 'btn-sm danger';
-    revBtn.textContent = askText(t('subscriptions.revoke.submit'));
-    revBtn.style.marginLeft = '0.35rem';
-    revBtn.addEventListener('click', () => openRevokeSubDialog(s));
-    actionTd.appendChild(revBtn);
-  }
-  tr.appendChild(actionTd);
-
-  return tr;
+  if (s.reason) notes.push(note(s.reason));
+  const tier = s.tier || 'free';
+  return tableRow(
+    [idTag(s.tenant_id), s.id ? idTag(s.id) : null],
+    badge(TIER_BADGES[s.tier] || 'badge-free', label('tier', tier)),
+    el('span', 'nowrap', formatDate(s.started_at)),
+    el('span', 'nowrap', s.expires_at ? formatDate(s.expires_at) : t('subscriptions.noExpiry')),
+    notes.length ? notes : el('span', 'muted', '—'),
+    rowActions(
+      s.tier !== 'paid' && [askText(t('subscriptions.activate.submit')), '', () => openActivateSubDialog(s)],
+      (s.tier === 'paid' || s.tier === 'pending_payment') && [askText(t('subscriptions.revoke.submit')), 'danger', () => openRevokeSubDialog(s)],
+    ),
+  );
 }
 
 // askForSubscription sends support's request; an activation also asks how long

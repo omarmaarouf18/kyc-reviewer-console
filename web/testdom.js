@@ -204,6 +204,13 @@ class Element extends Node {
     parseInto(this, String(html));
   }
 
+  insertBefore(node, ref) {
+    const after = this.childNodes.slice(this.childNodes.indexOf(ref));
+    this.appendChild(node);
+    for (const n of after) this.appendChild(n);
+    return node;
+  }
+
   querySelectorAll(sel) {
     const groups = sel.split(',').map((g) => g.trim().split(/\s+/).map(parseCompound));
     const out = [];
@@ -309,6 +316,7 @@ class Document extends Element {
     this.parsedElements = [];
   }
   createElement(tag) { return new Element(this, tag); }
+  createElementNS(_, tag) { return new Element(this, tag); }
   createTextNode(data) { return new Text(this, String(data)); }
   getElementById(id) { return this.querySelector(`#${id}`); }
   get body() { return this.querySelector('body'); }

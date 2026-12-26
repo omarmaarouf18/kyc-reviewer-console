@@ -17,6 +17,57 @@ export function badge(badgeClass, text) {
   return el('span', `badge ${badgeClass}`, text);
 }
 
+// idTag shows an id cut to one line. A click copies the whole id and the
+// tooltip shows it (core/ui/ids.js).
+export function idTag(id) {
+  return id ? el('code', 'id-tag', id) : el('span', 'muted', '—');
+}
+
+// entity builds the first cell of a row: the name people know (a text or a
+// button), and the id or contact under it.
+export function entity(name, ...details) {
+  const box = el('div', 'entity');
+  const title = el('strong');
+  title.append(name);
+  box.appendChild(title);
+  const line = el('div', 'entity-line');
+  for (const d of details) {
+    if (!d) continue;
+    line.appendChild(typeof d === 'string' ? el('span', '', d) : d);
+  }
+  if (line.childNodes.length) box.appendChild(line);
+  return box;
+}
+
+// note is a reason under a status, kept to two lines in a table with the whole
+// text in the tooltip.
+export function note(text) {
+  const node = el('div', 'note', text);
+  node.title = text;
+  return node;
+}
+
+const SVG = 'http://www.w3.org/2000/svg';
+
+// icon uses one of the symbols at the top of index.html.
+export function icon(name) {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS(SVG, 'use');
+  use.setAttribute('href', `#i-${name}`);
+  svg.appendChild(use);
+  return svg;
+}
+
+// setBadge writes a navigation counter; at zero it disappears.
+export function setBadge(id, count) {
+  const node = document.getElementById(id);
+  if (!node) return;
+  node.textContent = `${count}`;
+  node.hidden = !(Number(count) > 0);
+}
+
 export function show(elem) { if (elem) elem.hidden = false; }
 export function hide(elem) { if (elem) elem.hidden = true; }
 

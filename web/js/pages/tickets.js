@@ -2,17 +2,18 @@
 // WebSocket subprotocol auth, attachments, resolution with mandatory note.
 
 import { api, isUnauthorized, tokenKey, WS_AUTH_PROTOCOL, readError } from '../core/api.js';
-import { el, show, hide, detailRow } from '../core/dom.js';
-import { formatBytes, formatDateTime } from '../core/format.js';
+import { badge, detailRow, el, entity, hide, idTag, setBadge, show } from '../core/dom.js';
+import { formatAgo, formatBytes, formatDateTime } from '../core/format.js';
 import { addTranslations, getLanguage, t } from '../core/i18n.js';
 import { label } from '../core/labels.js';
 import { askApproval, askText } from '../core/approvals.js';
 import { can, isMe } from '../core/roles.js';
+import { loadStaff, staffName, staffTag } from '../core/staff.js';
 import state from '../core/state.js';
 import { safeBlobUrl, openDocument } from './kyc.js';
 import { openUserDocsDialog } from './kycdocs.js';
 import { confirmWithReason, openDialog, closeDialog } from '../core/ui/dialog.js';
-import { tableController, changePage } from '../core/ui/table.js';
+import { changePage, rowActions, tableController, tableRow } from '../core/ui/table.js';
 import { toast } from '../core/ui/toast.js';
 import { updateCodBanner } from '../core/cod-banner.js';
 
@@ -26,17 +27,17 @@ addTranslations('tickets', {
     empty: 'لا توجد تذاكر دعم.',
     loadFailed: 'فشل تحميل التذاكر: {error}',
     col: {
-      id: 'رقم التذكرة',
-      customer: 'معرف العميل',
-      subject: 'السياق / الموضوع',
+      customer: 'العميل',
+      subject: 'التذكرة',
+      job: 'المهمة',
       status: 'الحالة',
-      agent: 'الموظف المسؤول',
-      created: 'تاريخ الإنشاء',
+      agent: 'مع مين',
+      created: 'اتفتحت',
       action: 'إجراء',
     },
     subjectFallback: 'شكوى / دعم',
-    general: 'عام',
-    unassigned: '(غير معيّن)',
+    general: 'مش مرتبطة بمهمة',
+    unassigned: 'محدش استلمها',
     accept: 'استلام التذكرة',
     accepting: 'جارٍ الاستلام…',
     openChat: 'فتح المحادثة',
@@ -52,7 +53,7 @@ addTranslations('tickets', {
     chat: {
       title: 'محادثة التذكرة',
       support: 'دعم',
-      customer: 'العميل: {id} | الحالة: {status}',
+      customer: 'العميل {id}',
       resolved: 'تم الحل',
       resolve: 'حل التذكرة…',
       loading: 'جارٍ تحميل سجل المحادثة…',
@@ -60,7 +61,6 @@ addTranslations('tickets', {
       historyFailed: 'فشل تحميل سجل المحادثة: {error}',
       resolvedPlaceholder: 'تم حل هذه التذكرة.',
       placeholder: 'اكتب رسالة للعميل…',
-      heading: 'تذكرة #{id}: {subject}',
       docs: 'مستندات العميل',
       close: 'قفل المحادثة',
       send: 'إرسال',
@@ -125,17 +125,17 @@ addTranslations('tickets', {
     empty: 'No support tickets found.',
     loadFailed: 'Failed to load tickets: {error}',
     col: {
-      id: 'Ticket ID',
-      customer: 'Customer ID',
-      subject: 'Context / subject',
+      customer: 'Customer',
+      subject: 'Ticket',
+      job: 'Job',
       status: 'Status',
-      agent: 'Assigned agent',
-      created: 'Created at',
+      agent: 'Handled by',
+      created: 'Opened',
       action: 'Action',
     },
     subjectFallback: 'Complaint / support',
-    general: 'general',
-    unassigned: '(unassigned)',
+    general: 'No job',
+    unassigned: 'Nobody yet',
     accept: 'Accept ticket',
     accepting: 'Accepting…',
     openChat: 'Open chat',
@@ -151,7 +151,7 @@ addTranslations('tickets', {
     chat: {
       title: 'Ticket chat',
       support: 'Support',
-      customer: 'Customer: {id} | Status: {status}',
+      customer: 'Customer {id}',
       resolved: 'Resolved',
       resolve: 'Resolve ticket…',
       loading: 'Loading conversation history…',
@@ -159,7 +159,6 @@ addTranslations('tickets', {
       historyFailed: 'Failed to load the chat history: {error}',
       resolvedPlaceholder: 'This ticket has been resolved.',
       placeholder: 'Type a message to the customer…',
-      heading: 'Ticket #{id}: {subject}',
       docs: 'Customer documents',
       close: 'Close chat',
       send: 'Send',
@@ -231,6 +230,7 @@ export async function loadTickets() {
     const res = await api(`/api/tickets?${params.toString()}`);
     if (!res.ok) throw new Error(`tickets request failed (${res.status})`);
     data = await res.json();
+    await loadStaff();
   } catch (e) {
     if (isUnauthorized(e)) return;
     const err = document.getElementById('tickets-error');
@@ -263,92 +263,46 @@ export async function loadTickets() {
   table.updatePagination({ items: tickets.length, total: st.total, page: st.page, limit: st.limit });
 }
 
+const TICKET_BADGE = { assigned: 'badge-assigned', resolved: 'badge-resolved' };
+
 function ticketRow(ticket) {
-  const tr = document.createElement('tr');
+  const status = ticket.status || 'pending';
+  const actions = {
+    pending: () => [
+      [t('tickets.accept'), '', (btn) => acceptTicket(btn, ticket)],
+      transferAction(ticket),
+    ],
+    assigned: () => [
+      [t('tickets.openChat'), '', () => openTicketChat(ticket)],
+      canResolve(ticket) && [t('tickets.resolveAction'), 'secondary', () => openResolveTicketDialog(ticket)],
+      transferAction(ticket),
+    ],
+  }[status] || (() => [[t('tickets.viewChat'), 'secondary', () => openTicketChat(ticket)]]);
 
-  // Ticket ID
-  const idTd = document.createElement('td');
-  idTd.appendChild(el('strong', '', `#${String(ticket.ticket_id).slice(-8)}`));
-  idTd.appendChild(el('br'));
-  idTd.appendChild(el('code', 'id-tag', ticket.ticket_id));
-  tr.appendChild(idTd);
+  const agent = ticket.assigned_agent_id ? staffTag(ticket.assigned_agent_id) : el('span', 'muted', t('tickets.unassigned'));
+  const created = el('span', 'nowrap', formatAgo(ticket.created_at));
+  created.title = formatDateTime(ticket.created_at);
 
-  // Customer ID
-  const custTd = document.createElement('td');
-  custTd.appendChild(el('code', '', ticket.customer_id));
-  tr.appendChild(custTd);
-
-  // Context / Subject
-  const contextTd = document.createElement('td');
-  contextTd.appendChild(el('strong', '', ticket.subject || t('tickets.subjectFallback')));
-  contextTd.appendChild(el('br'));
-  contextTd.appendChild(ticket.context_id ? el('code', 'muted small', ticket.context_id) : el('span', 'muted small', t('tickets.general')));
-  tr.appendChild(contextTd);
-
-  // Status
-  const statusTd = document.createElement('td');
-  let badgeClass = 'badge-pending';
-  if (ticket.status === 'assigned') badgeClass = 'badge-assigned';
-  else if (ticket.status === 'resolved') badgeClass = 'badge-resolved';
-  statusTd.appendChild(el('span', `badge ${badgeClass}`, label('ticket', ticket.status || 'pending')));
-  tr.appendChild(statusTd);
-
-  // Assigned Agent
-  const agentTd = document.createElement('td');
-  agentTd.appendChild(ticket.assigned_agent_id ? el('code', 'nowrap', ticket.assigned_agent_id) : el('span', 'muted', t('tickets.unassigned')));
-  tr.appendChild(agentTd);
-
-  // Created At
-  const createdTd = document.createElement('td');
-  createdTd.className = 'small';
-  createdTd.textContent = formatDateTime(ticket.created_at);
-  tr.appendChild(createdTd);
-
-  // Action
-  const actionTd = document.createElement('td');
-  if (ticket.status === 'pending') {
-    const acceptBtn = document.createElement('button');
-    acceptBtn.type = 'button';
-    acceptBtn.className = 'btn-sm';
-    acceptBtn.textContent = t('tickets.accept');
-    acceptBtn.addEventListener('click', async () => acceptTicket(acceptBtn, ticket));
-    actionTd.appendChild(acceptBtn);
-    actionTd.appendChild(transferButton(ticket));
-  } else if (ticket.status === 'assigned') {
-    const chatBtn = document.createElement('button');
-    chatBtn.type = 'button';
-    chatBtn.className = 'btn-sm secondary';
-    chatBtn.textContent = t('tickets.openChat');
-    chatBtn.style.marginRight = '0.35rem';
-    chatBtn.addEventListener('click', () => openTicketChat(ticket));
-    actionTd.appendChild(chatBtn);
-
-    const resolveBtn = document.createElement('button');
-    resolveBtn.type = 'button';
-    resolveBtn.className = 'btn-sm';
-    resolveBtn.textContent = t('tickets.resolveAction');
-    resolveBtn.addEventListener('click', () => openResolveTicketDialog(ticket));
-    if (canResolve(ticket)) actionTd.appendChild(resolveBtn);
-    actionTd.appendChild(transferButton(ticket));
-  } else {
-    const chatBtn = document.createElement('button');
-    chatBtn.type = 'button';
-    chatBtn.className = 'btn-sm secondary';
-    chatBtn.textContent = t('tickets.viewChat');
-    chatBtn.style.marginRight = '0.35rem';
-    chatBtn.addEventListener('click', () => openTicketChat(ticket));
-    actionTd.appendChild(chatBtn);
-
-    const noteSpan = document.createElement('span');
-    noteSpan.className = 'muted small';
-    noteSpan.textContent = ticket.resolved_by
-      ? t('tickets.resolvedBy', { who: ticket.resolved_by })
-      : t('tickets.resolved');
-    actionTd.appendChild(noteSpan);
-  }
-  tr.appendChild(actionTd);
-
+  const tr = tableRow(
+    entity(ticket.subject || t('tickets.subjectFallback'), idTag(ticket.ticket_id)),
+    idTag(ticket.customer_id),
+    ticket.context_id ? idTag(ticket.context_id) : el('span', 'muted', t('tickets.general')),
+    badge(TICKET_BADGE[status] || 'badge-pending', label('ticket', status)),
+    [agent, status === 'resolved' && ticket.resolved_by && ticket.resolved_by !== ticket.assigned_agent_id
+      ? el('div', 'muted small', t('tickets.resolvedBy', { who: staffName(ticket.resolved_by) })) : null],
+    created,
+    rowActions(...actions()),
+  );
+  tr.dataset.ticket = ticket.ticket_id;
+  tr.classList.toggle('selected', ticket.ticket_id === state.activeChatTicket?.ticket_id);
   return tr;
+}
+
+// markOpenTicket highlights the row whose chat is open beside the list.
+function markOpenTicket() {
+  for (const tr of document.querySelectorAll('#tickets-table tbody tr')) {
+    tr.classList.toggle('selected', Boolean(state.activeChatTicket) && tr.dataset.ticket === state.activeChatTicket.ticket_id);
+  }
 }
 
 // canResolve: support resolves only the tickets assigned to them.
@@ -356,13 +310,7 @@ function canResolve(ticket) {
   return can('manager') || isMe(ticket.assigned_agent_id) || isMe(ticket.assigned_reviewer);
 }
 
-function transferButton(ticket) {
-  const btn = el('button', 'btn-sm secondary', askText(t('tickets.transferAction')));
-  btn.type = 'button';
-  btn.style.marginInlineStart = '0.35rem';
-  btn.addEventListener('click', () => openTransferDialog(ticket));
-  return btn;
-}
+const transferAction = (ticket) => [askText(t('tickets.transferAction')), 'secondary', () => openTransferDialog(ticket)];
 
 // staffPicker loads who can take a ticket, for a manager to choose from.
 // current is the id of who has it now. It throws when nobody can take it.
@@ -584,23 +532,20 @@ export function closeTicketChat() {
   closeChatSocket();
   state.activeChatTicket = null;
   hide(document.getElementById('ticket-chat-card'));
+  markOpenTicket();
 }
 
 export async function openTicketChat(ticket) {
   state.activeChatTicket = ticket;
   const card = document.getElementById('ticket-chat-card');
   show(card);
-  // The card is below the table, often off the screen.
-  card.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  markOpenTicket();
 
   const title = document.getElementById('chat-ticket-title');
-  if (title) title.textContent = t('tickets.chat.heading', { id: ticket.ticket_id.slice(-8), subject: ticket.subject || t('tickets.chat.support') });
+  if (title) title.textContent = ticket.subject || t('tickets.subjectFallback');
   const meta = document.getElementById('chat-ticket-meta');
   if (meta) {
-    meta.textContent = t('tickets.chat.customer', {
-      id: ticket.customer_id,
-      status: label('ticket', ticket.status),
-    });
+    meta.textContent = t('tickets.chat.customer', { id: ticket.customer_id });
   }
 
   const resolveBtn = document.getElementById('chat-resolve-btn');
@@ -800,7 +745,7 @@ export function appendChatMessage(msg) {
       docBtn.type = 'button';
       docBtn.className = 'attachment-doc';
       const sizeStr = msg.attachment_size ? ` (${formatBytes(msg.attachment_size)})` : '';
-      docBtn.textContent = `📄 ${msg.attachment_name || t('tickets.chat.document')}${sizeStr}`;
+      docBtn.textContent = `${msg.attachment_name || t('tickets.chat.document')}${sizeStr}`;
       docBtn.addEventListener('click', () => openAttachment(msg.attachment_url));
       attachContainer.appendChild(docBtn);
     }
@@ -831,25 +776,20 @@ export async function refreshBadgeCounts() {
     ]);
 
     if (queueRes.status === 'fulfilled' && Array.isArray(queueRes.value)) {
-      const b = document.getElementById('queue-badge');
-      if (b) b.textContent = `${queueRes.value.length}`;
+      setBadge('queue-badge', queueRes.value.length);
     }
     if (reconRes.status === 'fulfilled' && reconRes.value) {
-      const b = document.getElementById('reconciliation-badge');
-      if (b) b.textContent = `${reconRes.value.total ?? (reconRes.value.disputes?.length || 0)}`;
+      setBadge('reconciliation-badge', reconRes.value.total ?? (reconRes.value.disputes?.length || 0));
     }
     if (subsRes.status === 'fulfilled' && subsRes.value) {
       // The badge counts the upgrade requests awaiting verification.
-      const b = document.getElementById('subscriptions-badge');
-      if (b) b.textContent = `${subsRes.value.total ?? (subsRes.value.queue?.length || 0)}`;
+      setBadge('subscriptions-badge', subsRes.value.total ?? (subsRes.value.queue?.length || 0));
     }
     if (ticketsRes.status === 'fulfilled' && ticketsRes.value) {
-      const b = document.getElementById('tickets-badge');
-      if (b) b.textContent = `${ticketsRes.value.total ?? (ticketsRes.value.tickets?.length || 0)}`;
+      setBadge('tickets-badge', ticketsRes.value.total ?? (ticketsRes.value.tickets?.length || 0));
     }
     if (payoutsRes.status === 'fulfilled' && payoutsRes.value) {
-      const b = document.getElementById('payouts-badge');
-      if (b) b.textContent = `${payoutsRes.value.total ?? (payoutsRes.value.payouts?.length || 0)}`;
+      setBadge('payouts-badge', payoutsRes.value.total ?? (payoutsRes.value.payouts?.length || 0));
     }
     // The shell banner mirrors the stuck-COD counter (the overview endpoint
     // only returns counts — it writes no admin_audit record).
@@ -946,7 +886,7 @@ export function wire() {
     fileInput.addEventListener('change', () => {
       if (fileInput.files && fileInput.files[0]) {
         const f = fileInput.files[0];
-        fileName.textContent = `📎 ${f.name} (${formatBytes(f.size)})`;
+        fileName.textContent = `${f.name} (${formatBytes(f.size)})`;
         show(filePreview);
       } else {
         hide(filePreview);
@@ -1007,10 +947,11 @@ async function onChatSubmit(e) {
   input.value = '';
 }
 
-function applyFilters() {
+// applyFilters reads the filter form into the state of the page.
+export function applyFilters({ load = true } = {}) {
   const st = state.ticketsState;
   st.search = document.getElementById('tickets-search-input').value.trim();
   st.status = document.getElementById('tickets-status-filter').value;
   st.page = 1;
-  loadTickets();
+  if (load) loadTickets();
 }
