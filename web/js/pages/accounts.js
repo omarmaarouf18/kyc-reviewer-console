@@ -9,6 +9,7 @@ import state from '../core/state.js';
 import { openDialog, closeDialog } from '../core/ui/dialog.js';
 import { tableController, changePage } from '../core/ui/table.js';
 import { openUserDocsDialog } from './kycdocs.js';
+import { toast } from '../core/ui/toast.js';
 
 addTranslations('accounts', {
   ar: {
@@ -320,7 +321,7 @@ export async function submitSuspend() {
       err.textContent = `Suspension failed: ${e.message || 'Network error'}`;
       show(err);
     } else {
-      alert(`Suspension failed: ${e.message || 'Network error'}`);
+      toast(`Suspension failed: ${e.message || 'Network error'}`, 'error');
     }
   }
 }
@@ -371,7 +372,7 @@ export async function submitReactivate() {
       err.textContent = `Reactivation failed: ${e.message || 'Network error'}`;
       show(err);
     } else {
-      alert(`Reactivation failed: ${e.message || 'Network error'}`);
+      toast(`Reactivation failed: ${e.message || 'Network error'}`, 'error');
     }
   }
 }

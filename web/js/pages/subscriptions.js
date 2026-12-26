@@ -18,6 +18,7 @@ import { addTranslations, t } from '../core/i18n.js';
 import state from '../core/state.js';
 import { tableController, changePage } from '../core/ui/table.js';
 import { openDialog, closeDialog } from '../core/ui/dialog.js';
+import { toast } from '../core/ui/toast.js';
 
 addTranslations('subscriptions', {
   ar: {
@@ -459,7 +460,7 @@ export async function submitActivateSub() {
       err.textContent = t('subscriptions.activate.failed', { error: e.message || 'Network error' });
       show(err);
     } else {
-      alert(t('subscriptions.activate.failed', { error: e.message || 'Network error' }));
+      toast(t('subscriptions.activate.failed', { error: e.message || 'Network error' }), 'error');
     }
   }
 }
@@ -524,7 +525,7 @@ export async function submitRevokeSub() {
       err.textContent = t('subscriptions.revoke.failed', { error: e.message || 'Network error' });
       show(err);
     } else {
-      alert(t('subscriptions.revoke.failed', { error: e.message || 'Network error' }));
+      toast(t('subscriptions.revoke.failed', { error: e.message || 'Network error' }), 'error');
     }
   }
 }

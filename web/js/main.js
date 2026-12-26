@@ -126,8 +126,8 @@ function refreshReviewerIdentityBox() {
   const box = document.getElementById('reviewer-identity');
   if (!box) return;
   const who = state.currentReviewer;
-  const name = who && (who.username || who.display_name || who.email);
-  box.textContent = name ? `${name} (${who.role || 'reviewer'})` : '';
+  // GET /auth/reviewer/verify answers { id, name }.
+  box.textContent = (who && (who.name || who.id)) || '';
 }
 
 function wireLangToggle(btn) {
@@ -202,7 +202,9 @@ async function onLoginSubmit(e) {
   sessionStorage.setItem(tokenKey, tok);
   document.getElementById('token').value = '';
   try {
-    const res = await api('/api/queue');
+    // Checks the token only: /api/queue would also sign every pending
+    // applicant's document URLs, and audit it as a view of the queue.
+    const res = await api('/api/me');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     markActivity();
     startIdleWatch();
