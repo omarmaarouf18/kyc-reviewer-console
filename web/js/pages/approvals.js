@@ -12,13 +12,13 @@ import { formatDateTime } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
 import { requestLabel } from '../core/approvals.js';
 import { label } from '../core/labels.js';
-import { can, isMe } from '../core/roles.js';
+import { PAGE_NEEDS } from '../core/pages.js';
+import { allowed, can, isMe } from '../core/roles.js';
 import { loadStaff, staffName } from '../core/staff.js';
 import state from '../core/state.js';
 import { tableController, changePage } from '../core/ui/table.js';
 import { confirmWithReason } from '../core/ui/dialog.js';
 import { toast } from '../core/ui/toast.js';
-import { showToken } from './team.js';
 import { staffPicker } from './tickets.js';
 
 const COLUMNS = 5;
@@ -140,8 +140,6 @@ async function send(path, body, method = 'POST') {
 }
 
 const onTarget = (prefix, suffix) => (a, reason) => send(`${prefix}/${encodeURIComponent(a.target_id)}/${suffix}`, { reason });
-const onTeam = (suffix) => async (a, reason) =>
-  send(`/api/team/${encodeURIComponent(a.target_id)}/${suffix}`, { role: a.params.role, reason, confirm_id: a.target_id, approval_id: a.id });
 
 // RUN does each action the way its own page does. It gets the request, the
 // approver's reason and what prepare() returned.
@@ -161,9 +159,6 @@ const RUN = {
     ...a.params, reason, confirm_audience_size: size, idempotency_key: `approval-${a.id}`, approval_id: a.id,
   }),
   'version.update': (a, reason) => send('/api/version', { ...a.params, reason, approval_id: a.id }, 'PUT'),
-  'team.add': (a, reason) => send('/api/team', { id: a.target_id, name: a.params.name, role: a.params.role, reason, confirm_id: a.target_id, approval_id: a.id }),
-  'team.role_change': onTeam('role'),
-  'team.token_renew': onTeam('token'),
 };
 
 // prepare reads what the approver has to choose or see first.
@@ -214,6 +209,7 @@ export async function loadApprovals() {
 
 // refreshApprovalsBadge counts the waiting requests the reviewer can see.
 export async function refreshApprovalsBadge() {
+  if (!allowed(PAGE_NEEDS.approvals)) return;
   try {
     const res = await api('/api/approvals?status=pending&page=1&limit=1');
     if (res.ok) setBadge('approvals-badge', (await res.json()).total || 0);
@@ -275,7 +271,7 @@ function approvalRow(a) {
   };
   if (status === 'pending' && mine) {
     action('withdraw', 'secondary', () => withdraw(a));
-  } else if (status === 'pending' && can(a.level)) {
+  } else if (status === 'pending' && can(a.level === 'admin' ? 'approvals.decide_admin' : 'approvals.decide')) {
     action('approve', '', () => openApproveDialog({ ...a, params }));
     action('reject', 'danger', () => openRejectDialog(a));
   }
@@ -324,8 +320,7 @@ export async function openApproveDialog(a) {
     submitLabel: t('approvals.approveDialog.submit'),
     cancelLabel: t('approvals.cancel'),
     onConfirm: async ({ reason }) => {
-      const done = await run(a, reason, prepared);
-      if (done && done.token && done.member) showToken(done);
+      await run(a, reason, prepared);
       if (a.level !== 'admin') {
         try {
           await send(decisionPath(a, 'approve'), { note: '' });

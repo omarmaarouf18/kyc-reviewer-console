@@ -1066,6 +1066,16 @@ func (p *ReviewerProxy) Overview(w http.ResponseWriter, r *http.Request) {
 	p.forwardToService(w, r, p.userServiceURL, "/admin/overview")
 }
 
+// OverviewTrends proxies GET /admin/overview/trends: the last seven days
+// beside the seven before.
+func (p *ReviewerProxy) OverviewTrends(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, `{"error":"use GET"}`, http.StatusMethodNotAllowed)
+		return
+	}
+	p.forwardToService(w, r, p.userServiceURL, "/admin/overview/trends")
+}
+
 // SubscriptionQueue proxies GET /admin/subscriptions/queue to user-service: the
 // pending upgrade requests awaiting manual payment verification (oldest
 // first). The console shows this queue first.

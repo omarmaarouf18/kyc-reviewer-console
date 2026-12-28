@@ -15,14 +15,18 @@ import (
 // carries a reason, and forwards nothing but the known fields.
 
 type teamRequest struct {
-	ID        string `json:"id,omitempty"`
-	Name      string `json:"name,omitempty"`
-	Role      string `json:"role,omitempty"`
-	Reason    string `json:"reason"`
-	ConfirmID string `json:"confirm_id,omitempty"`
-	// ApprovalID is the other admin's request that this change approves.
-	ApprovalID string `json:"approval_id,omitempty"`
+	ID     string `json:"id,omitempty"`
+	Name   string `json:"name,omitempty"`
+	Role   string `json:"role,omitempty"`
+	Reason string `json:"reason"`
+	// CustomRoleID is the role to give when Role is "custom".
+	CustomRoleID string `json:"custom_role_id,omitempty"`
 }
+
+func (req *teamRequest) reason() string { return req.Reason }
+
+// withReason is the body of a change that is recorded with its reason.
+type withReason interface{ reason() string }
 
 // Team proxies GET /admin/team (the staff list) and POST /admin/team (add a
 // member; the answer carries their token, once).
@@ -31,7 +35,7 @@ func (p *ReviewerProxy) Team(w http.ResponseWriter, r *http.Request) {
 		p.forwardToService(w, r, p.authServiceURL, "/admin/team")
 		return
 	}
-	p.teamChange(w, r, "/admin/team")
+	p.changeWithReason(w, r, &teamRequest{}, "/admin/team")
 }
 
 // Staff proxies GET /admin/staff: id, name and level of the staff who can
@@ -66,19 +70,19 @@ func (p *ReviewerProxy) teamMemberChange(w http.ResponseWriter, r *http.Request,
 		http.Error(w, `{"error":"member id is required"}`, http.StatusBadRequest)
 		return
 	}
-	p.teamChange(w, r, "/admin/team/"+url.PathEscape(id)+"/"+action)
+	p.changeWithReason(w, r, &teamRequest{}, "/admin/team/"+url.PathEscape(id)+"/"+action)
 }
 
-func (p *ReviewerProxy) teamChange(w http.ResponseWriter, r *http.Request, path string) {
+// changeWithReason reads the known fields into req and forwards only those.
+func (p *ReviewerProxy) changeWithReason(w http.ResponseWriter, r *http.Request, req withReason, path string) {
 	if r.Method != http.MethodPost {
 		http.Error(w, `{"error":"use POST"}`, http.StatusMethodNotAllowed)
 		return
 	}
-	var req teamRequest
-	if !decodeJSON(w, r, &req) {
+	if !decodeJSON(w, r, req) {
 		return
 	}
-	if strings.TrimSpace(req.Reason) == "" || utf8.RuneCountInString(req.Reason) > 1000 {
+	if strings.TrimSpace(req.reason()) == "" || utf8.RuneCountInString(req.reason()) > 1000 {
 		http.Error(w, `{"error":"reason is required (1-1000 characters)","code":"invalid_reason"}`, http.StatusBadRequest)
 		return
 	}

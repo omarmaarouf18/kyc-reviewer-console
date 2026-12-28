@@ -7,11 +7,12 @@
 // XSS rule: every API value reaches the DOM through textContent only.
 
 import { api, isUnauthorized, readError } from '../core/api.js';
-import { detailRow, el, hide, idTag, note, setBadge, show } from '../core/dom.js';
+import { detailRow, el, entity, hide, idTag, note, setBadge, show } from '../core/dom.js';
 import { num, formatDateTime, formatMoney } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
 import { label } from '../core/labels.js';
-import { askApproval, askText } from '../core/approvals.js';
+import { serviceLink } from '../core/links.js';
+import { askApproval, orAsk } from '../core/approvals.js';
 import { can } from '../core/roles.js';
 import state from '../core/state.js';
 import { changePage, rowActions, tableController, tableRow } from '../core/ui/table.js';
@@ -20,6 +21,7 @@ import { toast } from '../core/ui/toast.js';
 
 addTranslations('disputes', {
   ar: {
+    openService: 'صفحة الخدمة',
     shortTrip: 'المسافة المتسجلة بعيدة عن المحجوزة',
     job: 'مهمة #{id}',
     title: 'النزاعات والمطابقة',
@@ -73,6 +75,7 @@ addTranslations('disputes', {
     },
   },
   en: {
+    openService: 'Service page',
     shortTrip: 'The tracked distance is far from the booked one',
     job: 'Job #{id}',
     title: 'Disputes & Escrow Reconciliation',
@@ -190,7 +193,7 @@ function disputeRow(d) {
   const reason = d.reconciliation_reason || d.reconciliation_note;
   return tableRow(
     [idTag(d.id), d.created_at ? el('div', 'muted small', formatDateTime(d.created_at)) : null],
-    idTag(d.service_id),
+    d.service_id ? entity(serviceLink(d.service_id, t('disputes.openService')), idTag(d.service_id)) : '—',
     [
       el('strong', ratio < 70 ? 'dist-stat warning-text' : 'dist-stat', t('disputes.distance.tracked', { distance: actual.toFixed(1) })),
       el('div', 'muted small', t('disputes.distance.booked', { booked: booked.toFixed(1), ratio: ratio.toFixed(0) })),
@@ -199,7 +202,7 @@ function disputeRow(d) {
     el('strong', 'nowrap', formatMoney(d.locked_escrow_amount)),
     label('payment', d.payment_method || 'wallet'),
     reason ? reasonNote(reason) : el('span', 'muted', '—'),
-    rowActions([askText(t('disputes.resolve.title')), '', () => openResolveDisputeDialog(d)]),
+    rowActions(orAsk(can('disputes.decide'), [t('disputes.resolve.title'), '', () => openResolveDisputeDialog(d)])),
   );
 }
 
@@ -223,7 +226,7 @@ function askForDecision(dispute) {
 
 export function openResolveDisputeDialog(dispute) {
   if (!dispute) return;
-  if (!can('manager')) {
+  if (!can('disputes.decide')) {
     askForDecision(dispute);
     return;
   }

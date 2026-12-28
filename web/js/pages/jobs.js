@@ -6,14 +6,17 @@
 // XSS rule: every API value reaches the DOM through textContent only.
 
 import { api, isUnauthorized, readError } from '../core/api.js';
-import { badge, el, entity, hide, idTag, show } from '../core/dom.js';
+import { badge, detailRow, el, entity, hide, idTag, show } from '../core/dom.js';
 import { num, formatDateTime, formatMoney, joinList } from '../core/format.js';
 import { addTranslations, t } from '../core/i18n.js';
 import { label } from '../core/labels.js';
-import { askApproval, askText } from '../core/approvals.js';
+import { askApproval, askText, orAsk } from '../core/approvals.js';
+import { filterFromLink } from '../core/filters.js';
+import { accountLink, jobLink, loadPeople, person, serviceLink } from '../core/links.js';
 import { can } from '../core/roles.js';
 import state from '../core/state.js';
 import { openDialog, closeDialog, confirmWithReason } from '../core/ui/dialog.js';
+import { records } from '../core/ui/profile.js';
 import { changePage, rowActions, tableController, tableRow, openRow, rowName } from '../core/ui/table.js';
 
 addTranslations('jobs', {
@@ -24,6 +27,9 @@ addTranslations('jobs', {
     filter: 'بحث',
     reset: 'مسح',
     empty: 'لا توجد مهام مطابقة.',
+    total: 'في المجموع',
+    of: 'مهمة {name}',
+    one: 'المهمة',
     col: {
       id: 'معرف المهمة',
       status: 'الحالة',
@@ -71,6 +77,8 @@ addTranslations('jobs', {
       recipientPhone: 'هاتف المستلم',
       courier: 'المندوب',
       courierPhone: 'هاتف المندوب',
+      owner: 'صاحب النشاط',
+      service: 'الخدمة',
       pickup: 'عنوان الاستلام',
       dropoff: 'عنوان التسليم',
       recipient: 'المستلم',
@@ -123,6 +131,9 @@ addTranslations('jobs', {
     filter: 'Filter',
     reset: 'Reset',
     empty: 'No matching jobs found.',
+    total: 'in total',
+    of: 'Job of {name}',
+    one: 'Job',
     col: {
       id: 'Job ID',
       status: 'Status',
@@ -170,6 +181,8 @@ addTranslations('jobs', {
       recipientPhone: 'Recipient phone',
       courier: 'Courier',
       courierPhone: 'Courier phone',
+      owner: 'Business owner',
+      service: 'Service',
       pickup: 'Pickup address',
       dropoff: 'Dropoff address',
       recipient: 'Recipient',
@@ -279,7 +292,7 @@ function jobPrice(job) {
   return job.agreed_price ?? job.price?.agreed_price ?? job.suggested_price ?? job.price?.suggested_price;
 }
 
-function statusBadge(status) {
+export function statusBadge(status) {
   const key = STATUS_LABELS[status] || 'unknown';
   const className = {
     pending: 'badge-pending',
@@ -298,6 +311,38 @@ function statusBadge(status) {
 // The payment method is a fact, not a state, so it is plain text.
 function paymentText(method) {
   return t(`jobs.payment.${method === 'cod' || method === 'wallet' ? method : 'unknown'}`);
+}
+
+// jobCounts lists how many jobs stand at each status.
+export function jobCounts({ total, by_status: byStatus = {} }) {
+  const box = el('ul', 'count-list');
+  const all = el('li');
+  all.append(el('strong', '', String(total)), t('jobs.total'));
+  box.appendChild(all);
+  for (const [status, count] of Object.entries(byStatus).sort((a, b) => b[1] - a[1])) {
+    const item = el('li');
+    item.append(el('strong', '', String(count)), t(`jobs.status.${STATUS_LABELS[status] || 'unknown'}`));
+    box.appendChild(item);
+  }
+  return box;
+}
+
+// jobRecords lists a few jobs on the page of an account or a service.
+export function jobRecords(jobs) {
+  return records(jobs.map((job) => {
+    const main = el('div');
+    main.append(jobLink(job.id, job.customer_name ? t('jobs.of', { name: job.customer_name }) : t('jobs.one')), idTag(job.id));
+    const price = job.agreed_price ?? job.suggested_price;
+    return [main, el('span', 'muted small', formatDateTime(job.created_at)),
+      el('span', 'nowrap', price === undefined || price === null ? '' : formatMoney(price)), statusBadge(job.status)];
+  }), t('jobs.empty'));
+}
+
+// showJobs is the page; #/jobs?id= also opens that job.
+export async function showJobs(params) {
+  if (filterFromLink('jobs', params, { customer: 'jobs-customer-input' })) applyFilters({ load: false });
+  const id = params?.get('id');
+  await Promise.all([loadJobs(), id && openJobDetail(id)]);
 }
 
 export async function loadJobs() {
@@ -364,7 +409,7 @@ function jobRow(job) {
     el('span', 'nowrap', formatDateTime(job.created_at)),
     rowActions(
       [t('jobs.detail.open'), '', () => openJobDetail(job.id)],
-      CANCELLABLE.has(job.status) && [askText(t('jobs.detail.cancelJob'), canCancel(job)), 'danger', () => openJobCancelDialog(job)],
+      CANCELLABLE.has(job.status) && orAsk(canCancel(job), [t('jobs.detail.cancelJob'), 'danger', () => openJobCancelDialog(job)]),
     ),
   );
   return openRow(tr, () => openJobDetail(job.id));
@@ -386,6 +431,7 @@ export async function openJobDetail(jobId) {
     const res = await api(`/api/jobs/${encodeURIComponent(jobId)}`);
     if (!res.ok) throw new Error(`job detail request failed (${res.status})`);
     job = await res.json();
+    await loadPeople([job.customer_id || job.user_id, job.employee_id, job.owner_id]);
   } catch (e) {
     if (isUnauthorized(e)) return;
     if (err) {
@@ -420,17 +466,17 @@ export async function openJobDetail(jobId) {
 
   const cancelBtn = document.getElementById('job-detail-cancel-job');
   if (cancelBtn) {
-    cancelBtn.hidden = !CANCELLABLE.has(job.status);
+    cancelBtn.hidden = !CANCELLABLE.has(job.status) || !orAsk(canCancel(job), []);
     cancelBtn.textContent = askText(t('jobs.detail.cancelJob'), canCancel(job));
   }
   const codBtn = document.getElementById('job-detail-complete-cod');
   if (codBtn) {
-    codBtn.hidden = !canCompleteCod(job);
-    codBtn.textContent = askText(t('jobs.detail.completeCod'));
+    codBtn.hidden = !canCompleteCod(job) || !orAsk(can('disputes.decide'), []);
+    codBtn.textContent = askText(t('jobs.detail.completeCod'), can('disputes.decide'));
   }
   const revealBtn = document.getElementById('job-detail-reveal-phones');
   if (revealBtn) {
-    revealBtn.hidden = !job.phones_masked;
+    revealBtn.hidden = !job.phones_masked || !can('jobs.reveal_phones');
     revealBtn.onclick = () => revealJobPhones(job);
   }
 
@@ -442,10 +488,12 @@ function renderJobBody(job) {
   const body = document.getElementById('job-detail-body');
   if (!body) return;
   body.textContent = '';
-  body.appendChild(detail('jobs.detail.customer', job.customer_name || '—'));
+  body.appendChild(detail('jobs.detail.customer', accountLink(job.customer_id || job.user_id, job.customer_name || undefined)));
   body.appendChild(detail('jobs.detail.customerPhone', job.customer_phone || '—', 'code'));
-  body.appendChild(detail('jobs.detail.courier', job.courier_name || job.courier || '—'));
+  body.appendChild(detail('jobs.detail.courier', job.employee_id ? accountLink(job.employee_id) : job.courier_name || job.courier || '—'));
   body.appendChild(detail('jobs.detail.courierPhone', job.courier_phone || '—', 'code'));
+  if (job.owner_id) body.appendChild(detail('jobs.detail.owner', accountLink(job.owner_id)));
+  if (job.service_id) body.appendChild(detail('jobs.detail.service', serviceLink(job.service_id, job.service_name)));
   body.appendChild(detail('jobs.detail.pickup', job.pickup_address || job.location?.address || '—'));
   body.appendChild(detail('jobs.detail.dropoff', job.dropoff_address || job.destination?.address || '—'));
   body.appendChild(detail('jobs.detail.recipient', job.recipient?.name || '—'));
@@ -461,9 +509,9 @@ function renderJobBody(job) {
   body.appendChild(detail('jobs.detail.updated', dateText(job.updated_at)));
 }
 
-// canCancel: support cancels only a job no courier has taken yet.
+// canCancel: one with a courier takes more than one nobody has taken yet.
 function canCancel(job) {
-  return CANCELLABLE.has(job.status) && (can('manager') || !(job.employee_id || job.courier));
+  return CANCELLABLE.has(job.status) && can(job.employee_id || job.courier ? 'jobs.cancel_active' : 'jobs.cancel');
 }
 
 // revealJobPhones asks for a reason and shows the phones the service masked.
@@ -498,14 +546,7 @@ export function revealJobPhones(job) {
   });
 }
 
-// detail builds one label/value row of the job detail card.
-function detail(labelKey, value, tag = 'strong') {
-  const row = el('div', 'detail-row');
-  row.appendChild(el('span', '', `${t(labelKey)}:`));
-  row.appendChild(document.createTextNode(' '));
-  row.appendChild(el(tag, '', value));
-  return row;
-}
+const detail = (labelKey, value, tag) => detailRow(t(labelKey), value, tag);
 
 export function openJobCancelDialog(job) {
   if (job && !canCancel(job)) return askApproval({ action: 'job.cancel', targetId: job.id });
@@ -563,7 +604,7 @@ export async function submitJobCancel() {
 }
 
 export function openJobCodDialog(job) {
-  if (job && !can('manager')) return askApproval({ action: 'job.complete_stuck_cod', targetId: job.id });
+  if (job && !can('disputes.decide')) return askApproval({ action: 'job.complete_stuck_cod', targetId: job.id });
   state.jobsState.codTarget = job;
   const target = document.getElementById('job-cod-target');
   if (target) target.textContent = job ? `${job.id || ''} — ${job.customer_name || job.user_id || ''}` : '';

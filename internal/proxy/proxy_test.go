@@ -1710,8 +1710,8 @@ func TestReasonedActions_ValidateAndForward(t *testing.T) {
 	}
 }
 
-// Decisions reach auth-service with their note, and a team change with the id
-// of the request it approves.
+// Decisions reach auth-service with their note, a team change with its role, and
+// neither with a field the console does not know.
 func TestApprovals_Forwarding(t *testing.T) {
 	for _, tc := range []struct {
 		name, method, id, target, body, wantPath string
@@ -1726,8 +1726,8 @@ func TestApprovals_Forwarding(t *testing.T) {
 			func(p *ReviewerProxy) http.HandlerFunc { return p.RejectRequest }},
 		{"cancel", http.MethodPost, "apr-1", "/api/approvals/apr-1/cancel", `{}`, "/admin/approvals/apr-1/cancel", map[string]any{"note": ""},
 			func(p *ReviewerProxy) http.HandlerFunc { return p.CancelRequest }},
-		{"team with an approval", http.MethodPost, "rana", "/api/team/rana/role", `{"role":"admin","reason":"r","confirm_id":"rana","approval_id":"apr-1"}`, "/admin/team/rana/role",
-			map[string]any{"role": "admin", "reason": "r", "confirm_id": "rana", "approval_id": "apr-1"},
+		{"team with a custom role", http.MethodPost, "rana", "/api/team/rana/role", `{"role":"custom","custom_role_id":"role-1","reason":"r","approval_id":"apr-1"}`, "/admin/team/rana/role",
+			map[string]any{"role": "custom", "custom_role_id": "role-1", "reason": "r"},
 			func(p *ReviewerProxy) http.HandlerFunc { return p.TeamRole }},
 	} {
 		stub := &upstreamStub{t: t, statusCode: http.StatusOK, responseBytes: []byte(`{}`)}

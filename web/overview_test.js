@@ -95,7 +95,7 @@ test('overview refresh button re-fetches and replaces the grid', async () => {
   const env = await loadApp({
     storage: signedIn(),
     fetch: async (url) => {
-      if (!url.startsWith('/api/overview')) return jsonResponse([]);
+      if (url !== '/api/overview') return jsonResponse([]);
       calls += 1;
       return jsonResponse({ ...OVERVIEW, open_tickets: calls * 10 });
     },

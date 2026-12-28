@@ -19,7 +19,7 @@ const JOBS = [
 ];
 const PAYOUT = { id: 'po-1', tenant_id: 't1', amount: 100, payout_method: 'bank', status: 'requested', account_details: '••••6789' };
 
-async function signIn(role, overrides = {}) {
+async function signIn(role, overrides = {}, permissions) {
   const calls = [];
   const env = await loadApp({
     storage: new Map([['reviewer_token', 'tok'], ['reviewer_last_activity', String(Date.now())]]),
@@ -27,7 +27,7 @@ async function signIn(role, overrides = {}) {
       const method = options?.method || 'GET';
       calls.push({ url, method, body: options?.body ? JSON.parse(options.body) : null });
       for (const [prefix, answer] of Object.entries(overrides)) if (url.startsWith(prefix)) return answer();
-      if (url === '/api/me') return jsonResponse({ id: 'me', name: 'Rana', ...(role && { role }) });
+      if (url === '/api/me') return jsonResponse({ id: 'me', name: 'Rana', ...(role && { role }), ...(permissions && { permissions, role_name: 'Photo review' }) });
       if (url.startsWith('/api/tickets?')) return jsonResponse({ tickets: TICKETS, total: 2 });
       if (url.startsWith('/api/jobs?')) return jsonResponse({ jobs: JOBS, total: 2 });
       if (url.startsWith('/api/payouts?')) return jsonResponse({ payouts: [PAYOUT], total: 1 });
@@ -113,8 +113,6 @@ test('support asks for the actions on an account', async () => {
   const [row] = buttons(env, '#accounts-table tbody tr');
   assert.equal(row.length, 1, 'no identity documents');
   assert.match(row[0], /^Ask: /);
-  env.ctx.openAccountDrawer({ id: 'u1', username: 'u', role: 'customer', is_active: true });
-  assert.equal(env.doc.getElementById('account-drawer-actions').querySelectorAll('button').length, 1);
 });
 
 test('only an admin can pick a role or everyone as an audience', async () => {
@@ -188,4 +186,28 @@ test('a refusal for the level reads as one, in the console language', async () =
   assert.equal(await env.ctx.readError(refusal(), 'Failed'), 'This action needs the manager level or higher.');
   env.ctx.setLanguage('ar');
   assert.match(await env.ctx.readError(refusal(), 'Failed'), /الإدارة/);
+});
+
+test('someone with a custom role sees only the pages of their task', async () => {
+  const { env, calls } = await signIn('custom', {}, ['services.view']);
+  env.ctx.render();
+  await settle();
+  const nav = (id) => env.doc.getElementById(`tab-${id}-btn`).hidden;
+  assert.equal(nav('services'), false);
+  for (const page of ['overview', 'approvals', 'tickets', 'jobs', 'accounts', 'queue', 'audit', 'team']) assert.equal(nav(page), true, page);
+  assert.equal(env.doc.getElementById('services-section').hidden, false, 'they land on their page');
+  assert.match(env.doc.getElementById('reviewer-identity').textContent, /Photo review$/);
+  assert.equal(env.doc.getElementById('global-search').hidden, true);
+  assert.deepEqual(calls.map((c) => c.url.split('?')[0]).filter((url) => !['/api/me', '/api/services'].includes(url)), [], 'nothing else is asked for');
+});
+
+test('a custom role is offered no action it can neither do nor ask for', async () => {
+  const viewer = await signIn('custom', {}, ['accounts.view', 'tickets.view']);
+  await viewer.env.ctx.loadAccounts();
+  await viewer.env.ctx.loadTickets();
+  assert.deepEqual(buttons(viewer.env, '#accounts-table tbody tr'), [[]]);
+  assert.deepEqual(buttons(viewer.env, '#tickets-table tbody tr'), [[], []]);
+  const asker = await signIn('custom', {}, ['accounts.view', 'approvals.request']);
+  await asker.env.ctx.loadAccounts();
+  assert.match(buttons(asker.env, '#accounts-table tbody tr')[0][0], /^Ask: /);
 });

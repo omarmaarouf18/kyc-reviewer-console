@@ -6,12 +6,14 @@ import { badge, detailRow, el, entity, hide, idTag, setBadge, show } from '../co
 import { formatAgo, formatBytes, formatDateTime } from '../core/format.js';
 import { addTranslations, getLanguage, t } from '../core/i18n.js';
 import { label } from '../core/labels.js';
-import { askApproval, askText } from '../core/approvals.js';
+import { askApproval, askText, orAsk } from '../core/approvals.js';
 import { can, isMe } from '../core/roles.js';
 import { loadStaff, staffName, staffTag } from '../core/staff.js';
 import state from '../core/state.js';
-import { safeBlobUrl, openDocument } from './kyc.js';
-import { openUserDocsDialog } from './kycdocs.js';
+import { safeBlobUrl } from '../core/documents.js';
+import { openViewer } from '../core/ui/viewer.js';
+import { filterFromLink } from '../core/filters.js';
+import { accountLink, jobLink, loadPeople, person } from '../core/links.js';
 import { confirmWithReason, openDialog, closeDialog } from '../core/ui/dialog.js';
 import { changePage, rowActions, tableController, tableRow } from '../core/ui/table.js';
 import { toast } from '../core/ui/toast.js';
@@ -19,6 +21,7 @@ import { updateCodBanner } from '../core/cod-banner.js';
 
 addTranslations('tickets', {
   ar: {
+    openJob: 'تفاصيل المهمة',
     search: 'رقم التذكرة أو معرف العميل أو المهمة',
     title: 'تذاكر الدعم والشكاوى',
     refresh: 'تحديث',
@@ -53,7 +56,7 @@ addTranslations('tickets', {
     chat: {
       title: 'محادثة التذكرة',
       support: 'دعم',
-      customer: 'العميل {id}',
+      customer: 'العميل:',
       resolved: 'تم الحل',
       resolve: 'حل التذكرة…',
       loading: 'جارٍ تحميل سجل المحادثة…',
@@ -61,7 +64,6 @@ addTranslations('tickets', {
       historyFailed: 'فشل تحميل سجل المحادثة: {error}',
       resolvedPlaceholder: 'تم حل هذه التذكرة.',
       placeholder: 'اكتب رسالة للعميل…',
-      docs: 'مستندات العميل',
       close: 'قفل المحادثة',
       send: 'إرسال',
       attach: 'إرفاق صورة أو PDF',
@@ -117,6 +119,7 @@ addTranslations('tickets', {
     },
   },
   en: {
+    openJob: 'Job details',
     search: 'Ticket, customer or job ID',
     title: 'Support & complaint tickets',
     refresh: 'Refresh',
@@ -151,7 +154,7 @@ addTranslations('tickets', {
     chat: {
       title: 'Ticket chat',
       support: 'Support',
-      customer: 'Customer {id}',
+      customer: 'Customer:',
       resolved: 'Resolved',
       resolve: 'Resolve ticket…',
       loading: 'Loading conversation history…',
@@ -159,7 +162,6 @@ addTranslations('tickets', {
       historyFailed: 'Failed to load the chat history: {error}',
       resolvedPlaceholder: 'This ticket has been resolved.',
       placeholder: 'Type a message to the customer…',
-      docs: 'Customer documents',
       close: 'Close chat',
       send: 'Send',
       attach: 'Attach an image or PDF',
@@ -216,6 +218,12 @@ addTranslations('tickets', {
   },
 });
 
+// showTickets is the page; #/tickets?search= finds a ticket or a customer's.
+export function showTickets(params) {
+  if (filterFromLink('tickets', params, { search: 'tickets-search-input' })) applyFilters({ load: false });
+  return loadTickets();
+}
+
 export async function loadTickets() {
   hide(document.getElementById('tickets-error'));
   const st = state.ticketsState;
@@ -230,7 +238,7 @@ export async function loadTickets() {
     const res = await api(`/api/tickets?${params.toString()}`);
     if (!res.ok) throw new Error(`tickets request failed (${res.status})`);
     data = await res.json();
-    await loadStaff();
+    await Promise.all([loadStaff(), loadPeople((data.tickets || []).map((k) => k.customer_id))]);
   } catch (e) {
     if (isUnauthorized(e)) return;
     const err = document.getElementById('tickets-error');
@@ -267,7 +275,7 @@ const TICKET_BADGE = { assigned: 'badge-assigned', resolved: 'badge-resolved' };
 
 function ticketRow(ticket) {
   const status = ticket.status || 'pending';
-  const actions = {
+  const actions = !can('tickets.reply') ? () => [transferAction(ticket)] : {
     pending: () => [
       [t('tickets.accept'), '', (btn) => acceptTicket(btn, ticket)],
       transferAction(ticket),
@@ -285,8 +293,8 @@ function ticketRow(ticket) {
 
   const tr = tableRow(
     entity(ticket.subject || t('tickets.subjectFallback'), idTag(ticket.ticket_id)),
-    idTag(ticket.customer_id),
-    ticket.context_id ? idTag(ticket.context_id) : el('span', 'muted', t('tickets.general')),
+    person(ticket.customer_id),
+    ticket.context_id ? jobLink(ticket.context_id, t('tickets.openJob')) : el('span', 'muted', t('tickets.general')),
     badge(TICKET_BADGE[status] || 'badge-pending', label('ticket', status)),
     [agent, status === 'resolved' && ticket.resolved_by && ticket.resolved_by !== ticket.assigned_agent_id
       ? el('div', 'muted small', t('tickets.resolvedBy', { who: staffName(ticket.resolved_by) })) : null],
@@ -305,12 +313,13 @@ function markOpenTicket() {
   }
 }
 
-// canResolve: support resolves only the tickets assigned to them.
+// canResolve: without tickets.manage, only the tickets assigned to them.
 function canResolve(ticket) {
-  return can('manager') || isMe(ticket.assigned_agent_id) || isMe(ticket.assigned_reviewer);
+  return can('tickets.manage') || isMe(ticket.assigned_agent_id) || isMe(ticket.assigned_reviewer);
 }
 
-const transferAction = (ticket) => [askText(t('tickets.transferAction')), 'secondary', () => openTransferDialog(ticket)];
+const transferAction = (ticket) => ticket.status !== 'resolved' &&
+  orAsk(can('tickets.manage'), [t('tickets.transferAction'), 'secondary', () => openTransferDialog(ticket)]);
 
 // staffPicker loads who can take a ticket, for a manager to choose from.
 // current is the id of who has it now. It throws when nobody can take it.
@@ -350,7 +359,7 @@ export async function staffPicker(current = '') {
 // openTransferDialog lets a manager give an open ticket to anyone who can
 // sign in; support asks for it.
 export async function openTransferDialog(ticket) {
-  if (!can('manager')) {
+  if (!can('tickets.manage')) {
     askApproval({ action: 'ticket.transfer', targetId: ticket.ticket_id });
     return;
   }
@@ -545,7 +554,8 @@ export async function openTicketChat(ticket) {
   if (title) title.textContent = ticket.subject || t('tickets.subjectFallback');
   const meta = document.getElementById('chat-ticket-meta');
   if (meta) {
-    meta.textContent = t('tickets.chat.customer', { id: ticket.customer_id });
+    meta.textContent = `${t('tickets.chat.customer')} `;
+    meta.appendChild(accountLink(ticket.customer_id));
   }
 
   const resolveBtn = document.getElementById('chat-resolve-btn');
@@ -560,15 +570,9 @@ export async function openTicketChat(ticket) {
   }
 
   const transferBtn = document.getElementById('chat-transfer-btn');
-  transferBtn.hidden = ticket.status === 'resolved';
-  transferBtn.textContent = askText(t('tickets.transferAction'));
+  transferBtn.hidden = !transferAction(ticket);
+  transferBtn.textContent = askText(t('tickets.transferAction'), can('tickets.manage'));
   transferBtn.onclick = () => openTransferDialog(ticket);
-
-  const kycDocsBtn = document.getElementById('chat-kyc-docs-btn');
-  if (kycDocsBtn) {
-    kycDocsBtn.hidden = !can('manager');
-    kycDocsBtn.onclick = () => openUserDocsDialog({ id: ticket.customer_id, username: ticket.customer_id });
-  }
 
   // Reset file attachment input and preview
   const fileInput = document.getElementById('ticket-chat-file-input');
@@ -607,7 +611,7 @@ function chatNotice(text, className = 'muted small') {
 // chatRefused: the ticket is with someone else, or was transferred to them.
 function chatRefused() {
   closeChatSocket();
-  chatNotice(t(can('manager') ? 'tickets.chat.notYoursManager' : 'tickets.chat.notYours'));
+  chatNotice(t(can('tickets.manage') ? 'tickets.chat.notYoursManager' : 'tickets.chat.notYours'));
   document.getElementById('ticket-chat-input').disabled = true;
   document.getElementById('ticket-chat-send-btn').disabled = true;
 }
@@ -729,7 +733,7 @@ export function appendChatMessage(msg) {
       img.className = 'attachment-img';
       img.alt = msg.attachment_name || t('tickets.chat.image');
       img.title = t('tickets.chat.openImage');
-      img.addEventListener('click', () => openAttachment(msg.attachment_url));
+      img.addEventListener('click', () => openAttachment(msg.attachment_url, img.alt));
       (async () => {
         try {
           const urlToken = new URL(msg.attachment_url, location.href).searchParams.get('token');
@@ -746,7 +750,7 @@ export function appendChatMessage(msg) {
       docBtn.className = 'attachment-doc';
       const sizeStr = msg.attachment_size ? ` (${formatBytes(msg.attachment_size)})` : '';
       docBtn.textContent = `${msg.attachment_name || t('tickets.chat.document')}${sizeStr}`;
-      docBtn.addEventListener('click', () => openAttachment(msg.attachment_url));
+      docBtn.addEventListener('click', () => openAttachment(msg.attachment_url, msg.attachment_name));
       attachContainer.appendChild(docBtn);
     }
     bubble.appendChild(attachContainer);
@@ -767,12 +771,12 @@ export async function refreshBadgeCounts() {
   if (!sessionStorage.getItem(tokenKey)) return;
   try {
     const [queueRes, reconRes, subsRes, ticketsRes, payoutsRes, codRes] = await Promise.allSettled([
-      can('manager') ? api('/api/queue').then(r => r.ok ? r.json() : []) : [],
-      api('/api/reconciliation/queue?page=1&limit=1').then(r => r.ok ? r.json() : {}),
-      api('/api/subscriptions/queue?page=1&limit=1').then(r => r.ok ? r.json() : {}),
-      api('/api/tickets?status=pending&page=1&limit=1').then(r => r.ok ? r.json() : {}),
-      can('manager') ? api('/api/payouts?status=requested&page=1&limit=1').then(r => r.ok ? r.json() : {}) : {},
-      api('/api/overview').then(r => r.ok ? r.json() : {}),
+      can('documents.view') ? api('/api/queue').then(r => r.ok ? r.json() : []) : [],
+      can('disputes.view') && api('/api/reconciliation/queue?page=1&limit=1').then(r => r.ok ? r.json() : {}),
+      can('subscriptions.view') && api('/api/subscriptions/queue?page=1&limit=1').then(r => r.ok ? r.json() : {}),
+      can('tickets.view') && api('/api/tickets?status=pending&page=1&limit=1').then(r => r.ok ? r.json() : {}),
+      can('money.view') ? api('/api/payouts?status=requested&page=1&limit=1').then(r => r.ok ? r.json() : {}) : {},
+      can('jobs.view') && api('/api/overview').then(r => r.ok ? r.json() : {}),
     ]);
 
     if (queueRes.status === 'fulfilled' && Array.isArray(queueRes.value)) {
@@ -801,7 +805,8 @@ export async function refreshBadgeCounts() {
   }
 }
 
-export async function openAttachment(signedUrl) {
+// openAttachment shows an attachment in the viewer, over the chat.
+export async function openAttachment(signedUrl, name) {
   try {
     const token = new URL(signedUrl, location.href).searchParams.get('token');
     if (!token) {
@@ -813,9 +818,9 @@ export async function openAttachment(signedUrl) {
       toast(t('tickets.chat.attachmentFailed'), 'error');
       return;
     }
-    const url = safeBlobUrl(await res.blob());
-    window.open(url, '_blank', 'noopener');
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    const blob = await res.blob();
+    const url = safeBlobUrl(blob);
+    openViewer([{ name: name || t('tickets.chat.document'), type: blob.type, url }], 0, () => URL.revokeObjectURL(url));
   } catch (err) {
     if (isUnauthorized(err)) return;
     console.error('Failed to open attachment:', err);

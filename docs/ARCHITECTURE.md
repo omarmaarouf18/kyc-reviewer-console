@@ -22,8 +22,8 @@ Internal service (auth / user / chat / notification / gateway)
    │
    ├── 1. Checks the caller: X-Internal-Token, or the console's certificate where the
    │      service accepts certificates only (chat-service in production)
-   ├── 2. Queries auth-service GET /auth/reviewer/verify to authenticate reviewer (id, name and staff level);
-   │      answers 403 insufficient_role when the level is too low (saas-core ADR-0033)
+   ├── 2. Queries auth-service GET /auth/reviewer/verify to authenticate reviewer (id, name, staff level or custom role);
+   │      answers 403 insufficient_role when the role lacks the permission (saas-core ADR-0033)
    ├── 3. Executes atomic Compare-and-Swap (CAS) state transition
    ├── 4. Records structured audit log & ships security event via handlerutil.ShipSecurityEvent
    └── 5. (If applicable) Dispatches asynchronous notification via notification-service POST /notifications/send
@@ -79,5 +79,5 @@ approvals).
 1. **No Admin Capabilities in Consumer Binaries**: All administrative review, suspension, dispute override, tier activation, and ticket resolution surfaces live exclusively in this repository.
 2. **Internal Network Placement**: This console must remain deployed inside the private network (`saas-net`) with access to `INTERNAL_SERVICE_TOKEN`. It is never exposed directly via public gateway route rewrites.
 3. **No Self-Service Admin Provisioning**: Admins are created only on the server with saas-core's `cmd/onboard-reviewer`; an admin adds the rest of the staff on the Console team page. No public registration or self-service signup exists.
-4. **Staff Levels**: support, manager and admin (saas-core ADR-0033). The services enforce them; admins manage the staff on the Console team page.
+4. **Staff Roles**: three levels, support, manager and admin, and custom roles made for one task (saas-core ADR-0033). An admin makes a custom role on the Console team page and ticks its permissions one by one; none that decides or changes something critical is offered, and `auth-service` refuses it. The services enforce every role.
 

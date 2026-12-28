@@ -38,7 +38,7 @@ async function servicesEnv({ services = [SERVICE] } = {}) {
   return { env, calls };
 }
 
-test('the services list renders name, tenant, photo and moderation state', async () => {
+test('the services list renders name, owner and moderation state', async () => {
   const { env } = await servicesEnv();
   const text = env.doc.getElementById('services-table').textContent;
   assert.match(text, /Express Same-Day Delivery/);
@@ -48,9 +48,8 @@ test('the services list renders name, tenant, photo and moderation state', async
   assert.match(text, /Prohibited items listed in description/);
   assert.match(text, /rev-sarah-1/);
 
-  const link = env.doc.getElementById('services-table').querySelector('a');
-  assert.equal(link.getAttribute('href'), SERVICE.photo_url);
-  assert.equal(link.getAttribute('rel'), 'noopener noreferrer');
+  const links = env.doc.getElementById('services-table').querySelectorAll('a').map((a) => a.href);
+  assert.deepEqual(links, ['#/account?id=tenant-fast-courier'], 'the owner opens from the row');
 });
 
 test('service filters are sent to the API as query parameters', async () => {
@@ -70,7 +69,7 @@ test('service filters are sent to the API as query parameters', async () => {
 test('a service action requires a reason and then posts to its endpoint', async () => {
   const { env, calls } = await servicesEnv();
   // The service is hidden, so the first action button is "unhide".
-  env.doc.querySelectorAll('#services-table tbody tr')[0].querySelector('button').click();
+  env.doc.querySelectorAll('#services-table tbody tr')[0].querySelector('.row-actions button').click();
   assert.equal(env.doc.getElementById('service-action-dialog').open, true);
 
   env.doc.getElementById('service-action-submit').click();
@@ -90,7 +89,7 @@ test('a service action requires a reason and then posts to its endpoint', async 
 
 test('hiding a visible service and removing its photo use their own endpoints', async () => {
   const { env, calls } = await servicesEnv({ services: [{ ...SERVICE, is_hidden: false, hidden_reason: '', hidden_by: '' }] });
-  const buttons = env.doc.querySelectorAll('#services-table tbody tr')[0].querySelectorAll('button');
+  const buttons = env.doc.querySelectorAll('#services-table tbody tr')[0].querySelectorAll('.row-actions button');
 
   buttons[0].click();
   env.doc.getElementById('service-action-reason').value = 'policy violation';
@@ -100,7 +99,7 @@ test('hiding a visible service and removing its photo use their own endpoints', 
   const hidePost = calls.find((c) => c.method === 'POST');
   assert.match(hidePost.url, /\/api\/services\/svc-555\/hide$/);
 
-  env.doc.querySelectorAll('#services-table tbody tr')[0].querySelectorAll('button')[1].click();
+  env.ctx.openServiceAction(SERVICE, 'photo');
   env.doc.getElementById('service-action-reason').value = 'copyrighted image';
   env.doc.getElementById('service-action-submit').click();
   await new Promise((resolve) => setImmediate(resolve));

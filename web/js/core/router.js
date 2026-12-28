@@ -50,8 +50,9 @@ export function render() {
     match = routes.find((r) => r.route === defaultRoute);
   }
   if (!match) return;
+  // A page without a button of its own, such as one account, shares its list's.
   for (const r of routes) {
-    if (r.navBtn) r.navBtn.classList.toggle('active', r === match);
+    if (r.navBtn) r.navBtn.classList.toggle('active', r.navBtn === match.navBtn);
   }
   match.loader(readHash().params);
 }

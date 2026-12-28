@@ -79,10 +79,14 @@ export function verificationBadgeClass(status) {
   return 'badge-free';
 }
 
+// detailRow is a label with its value: a text, or a node such as a link.
 export function detailRow(label, value, valueTag = 'strong') {
   const row = el('div', 'detail-row');
   row.appendChild(el('span', '', `${label}:`));
   row.appendChild(document.createTextNode(' '));
-  row.appendChild(el(valueTag, '', value));
+  const node = value && typeof value === 'object';
+  const box = el(valueTag, '', node ? '' : value);
+  if (node) box.appendChild(value);
+  row.appendChild(box);
   return row;
 }
