@@ -534,7 +534,47 @@ func TestLogout_ClosesGateOrKeepsIt(t *testing.T) {
 		}
 	})
 
-	t.Run("upstream error or 5xx still closes gate and answers 502 session_not_ended", func(t *testing.T) {
+	t.Run("token from JSON body is used when header is absent; header takes precedence", func(t *testing.T) {
+		stub := &loginStub{status: http.StatusNoContent}
+		p, _ := newLoginTestProxy(t, stub)
+
+		reqBody := httptest.NewRequest(http.MethodPost, "/api/logout", strings.NewReader(`{"token":"body-sess-1","keep_gate":true}`))
+		recBody := httptest.NewRecorder()
+		p.Logout(recBody, reqBody)
+		if recBody.Code != http.StatusOK || recBody.Body.String() != `{"status":"ok"}` {
+			t.Fatalf("body token: got %d %s", recBody.Code, recBody.Body.String())
+		}
+		if stub.gotHeaders.Get("X-Reviewer-Token") != "body-sess-1" {
+			t.Errorf("upstream token = %q, want body-sess-1", stub.gotHeaders.Get("X-Reviewer-Token"))
+		}
+		if len(recBody.Result().Cookies()) != 0 {
+			t.Errorf("keep_gate must not modify cookies, got %v", recBody.Result().Cookies())
+		}
+
+		reqBoth := httptest.NewRequest(http.MethodPost, "/api/logout", strings.NewReader(`{"token":"body-sess-2"}`))
+		reqBoth.Header.Set("X-Reviewer-Token", "header-sess-1")
+		recBoth := httptest.NewRecorder()
+		p.Logout(recBoth, reqBoth)
+		if recBoth.Code != http.StatusOK {
+			t.Fatalf("both header and body: got %d %s", recBoth.Code, recBoth.Body.String())
+		}
+		if stub.gotHeaders.Get("X-Reviewer-Token") != "header-sess-1" {
+			t.Errorf("header must take precedence, got %q", stub.gotHeaders.Get("X-Reviewer-Token"))
+		}
+
+		callsBefore := stub.calls
+		reqBad := httptest.NewRequest(http.MethodPost, "/api/logout", strings.NewReader(`{"token":"bad\rtok"}`))
+		recBad := httptest.NewRecorder()
+		p.Logout(recBad, reqBad)
+		if recBad.Code != http.StatusBadRequest || !strings.Contains(recBad.Body.String(), `"code":"invalid_body"`) {
+			t.Errorf("invalid body token: got %d %s, want 400 invalid_body", recBad.Code, recBad.Body.String())
+		}
+		if stub.calls != callsBefore {
+			t.Errorf("invalid body token reached upstream")
+		}
+	})
+
+	t.Run("upstream error or any non-2xx still closes gate and answers 502 session_not_ended", func(t *testing.T) {
 		wantBody := `{"error":"upstream unavailable","code":"session_not_ended"}`
 
 		dead := httptest.NewServer(http.NotFoundHandler())
@@ -553,15 +593,21 @@ func TestLogout_ClosesGateOrKeepsIt(t *testing.T) {
 			t.Errorf("upstream down must still close gate, got %+v", gateC)
 		}
 
-		// Upstream 500/503 returns 502 and closes gate unless keep_gate is set.
-		for _, status := range []int{http.StatusInternalServerError, http.StatusServiceUnavailable} {
-			stub := &loginStub{status: status, contentType: "application/json", respBody: `{"error":"boom"}`}
-			p5xx, _ := newLoginTestProxy(t, stub)
+		// Any upstream status outside 2xx (3xx, 4xx, 5xx) returns 502 and closes gate unless keep_gate is set.
+		for _, status := range []int{
+			http.StatusFound,
+			http.StatusUnauthorized,
+			http.StatusNotFound,
+			http.StatusInternalServerError,
+			http.StatusServiceUnavailable,
+		} {
+			stub := &loginStub{status: status, contentType: "application/json", respBody: `{"error":"refused"}`}
+			pErr, _ := newLoginTestProxy(t, stub)
 
 			req := httptest.NewRequest(http.MethodPost, "/api/logout", strings.NewReader(`{}`))
 			req.Header.Set("X-Reviewer-Token", "session-tok-1")
 			rec := httptest.NewRecorder()
-			p5xx.Logout(rec, req)
+			pErr.Logout(rec, req)
 			if rec.Code != http.StatusBadGateway || rec.Body.String() != wantBody {
 				t.Errorf("upstream %d: got %d %s, want 502 %s", status, rec.Code, rec.Body.String(), wantBody)
 			}
@@ -572,7 +618,7 @@ func TestLogout_ClosesGateOrKeepsIt(t *testing.T) {
 			reqKeep := httptest.NewRequest(http.MethodPost, "/api/logout", strings.NewReader(`{"keep_gate":true}`))
 			reqKeep.Header.Set("X-Reviewer-Token", "session-tok-1")
 			recKeep := httptest.NewRecorder()
-			p5xx.Logout(recKeep, reqKeep)
+			pErr.Logout(recKeep, reqKeep)
 			if recKeep.Code != http.StatusBadGateway || recKeep.Body.String() != wantBody {
 				t.Errorf("upstream %d keep_gate: got %d %s", status, recKeep.Code, recKeep.Body.String())
 			}
@@ -589,25 +635,6 @@ func TestLogout_ClosesGateOrKeepsIt(t *testing.T) {
 		}
 		if gateC := findCookie(rec2.Result().Cookies(), gate.GateCookie); gateC == nil || gateC.MaxAge != -1 {
 			t.Errorf("no token must still close gate, got %+v", gateC)
-		}
-	})
-
-	t.Run("upstream 4xx counts as session already ended and returns 200", func(t *testing.T) {
-		for _, status := range []int{http.StatusUnauthorized, http.StatusNotFound} {
-			stub := &loginStub{status: status, contentType: "application/json", respBody: `{"error":"unauthorized"}`}
-			p, _ := newLoginTestProxy(t, stub)
-
-			req := httptest.NewRequest(http.MethodPost, "/api/logout", strings.NewReader(`{}`))
-			req.Header.Set("X-Reviewer-Token", "already-dead-tok")
-			rec := httptest.NewRecorder()
-			p.Logout(rec, req)
-
-			if rec.Code != http.StatusOK || rec.Body.String() != `{"status":"ok"}` {
-				t.Errorf("upstream %d: got %d %s, want 200 ok", status, rec.Code, rec.Body.String())
-			}
-			if gateC := findCookie(rec.Result().Cookies(), gate.GateCookie); gateC == nil || gateC.MaxAge != -1 {
-				t.Errorf("upstream %d must close gate, got %+v", status, gateC)
-			}
 		}
 	})
 }

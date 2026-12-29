@@ -89,9 +89,17 @@ test('no admin row ever gets a renew, restore or register button', async () => {
 
 test('adding a member shows token, QR and grouped key; closing removes all of them', async () => {
   const copied = [];
+  const written = [];
   const prevClipboard = globalThis.navigator?.clipboard;
+  const prevClipboardItem = globalThis.ClipboardItem;
+  globalThis.ClipboardItem = class FakeClipboardItem {
+    constructor(items) { this.items = items; }
+  };
   Object.defineProperty(globalThis.navigator, 'clipboard', {
-    value: { writeText: async (text) => copied.push(text) },
+    value: {
+      writeText: async (text) => copied.push(text),
+      write: async (items) => written.push(items),
+    },
     configurable: true,
   });
   try {
@@ -125,17 +133,30 @@ test('adding a member shows token, QR and grouped key; closing removes all of th
     assert.equal(img.src, SAMPLE_QR);
     assert.match(img.alt, /Sara/);
 
-    // Copy buttons copy token and unspaced key.
+    // Copy buttons copy token, unspaced key, and PNG picture.
     const buttons = tokenDlg.querySelectorAll('button');
     buttons.find((b) => b.textContent === 'Copy token').click();
     buttons.find((b) => b.textContent === 'Copy key').click();
+    buttons.find((b) => b.textContent === 'Copy picture').click();
     await settle();
     assert.deepEqual(copied, ['rev-secret', SAMPLE_KEY]);
+    assert.equal(written.length, 1);
+    assert.equal(written[0].length, 1);
+    assert.deepEqual(Object.keys(written[0][0].items), ['image/png']);
+    const blob = written[0][0].items['image/png'];
+    assert.equal(blob.type, 'image/png');
+    const expectedBytes = Buffer.from(SAMPLE_QR.slice('data:image/png;base64,'.length), 'base64');
+    assert.deepEqual(Buffer.from(await blob.arrayBuffer()), expectedBytes);
+    assert.equal(tokenDlg.querySelector('.token-qr-col [role="status"]').textContent, 'Copied');
 
-    // Escape must not close it.
-    let prevented = false;
-    tokenDlg.dispatchEvent({ type: 'cancel', preventDefault() { prevented = true; } });
-    assert.equal(prevented, true);
+    // Escape must not close it, with or without the focus inside it.
+    assert.equal(tokenDlg.getAttribute('closedby'), 'none');
+    let cancelPrevented = false;
+    tokenDlg.dispatchEvent({ type: 'cancel', preventDefault() { cancelPrevented = true; } });
+    assert.equal(cancelPrevented, true);
+    let keyPrevented = false;
+    tokenDlg.dispatchEvent({ type: 'keydown', key: 'Escape', preventDefault() { keyPrevented = true; } });
+    assert.equal(keyPrevented, true);
 
     $('team-token-done').click();
     assert.equal($('team-token-dialog'), null);
@@ -147,7 +168,85 @@ test('adding a member shows token, QR and grouped key; closing removes all of th
     } else {
       delete globalThis.navigator.clipboard;
     }
+    if (prevClipboardItem !== undefined) globalThis.ClipboardItem = prevClipboardItem;
+    else delete globalThis.ClipboardItem;
   }
+});
+
+test('copying the QR picture shows the right-click fallback text on failure', async () => {
+  const prevClipboard = globalThis.navigator?.clipboard;
+  const prevClipboardItem = globalThis.ClipboardItem;
+  globalThis.ClipboardItem = class FakeClipboardItem {
+    constructor(items) { this.items = items; }
+  };
+  Object.defineProperty(globalThis.navigator, 'clipboard', {
+    value: { write: async () => { throw new Error('denied'); } },
+    configurable: true,
+  });
+  try {
+    for (const [lang, label, expected] of [
+      ['en', 'Copy picture', 'Could not copy. Right-click the picture to save it.'],
+      ['ar', 'نسخ الصورة', 'ما اتنسختش. احفظ الصورة بكليك يمين عليها.'],
+    ]) {
+      const { env, $ } = await signIn({
+        answers: {
+          'POST /api/team/rana/token': () => jsonResponse({
+            member: TEAM[1],
+            token: 'rev-secret',
+            app_key: SAMPLE_KEY,
+            app_qr: SAMPLE_QR,
+          }),
+        },
+      });
+      env.ctx.setLanguage(lang);
+      env.ctx.openRenewDialog(TEAM[1]);
+      $('team-renew-dialog-reason').value = 'lost';
+      await submit($('team-renew-dialog'));
+
+      const tokenDlg = $('team-token-dialog');
+      tokenDlg.querySelectorAll('button').find((b) => b.textContent === label).click();
+      await settle();
+      assert.equal(tokenDlg.querySelector('.token-qr-col [role="status"]').textContent, expected);
+    }
+  } finally {
+    if (prevClipboard !== undefined) {
+      Object.defineProperty(globalThis.navigator, 'clipboard', { value: prevClipboard, configurable: true });
+    } else {
+      delete globalThis.navigator.clipboard;
+    }
+    if (prevClipboardItem !== undefined) globalThis.ClipboardItem = prevClipboardItem;
+    else delete globalThis.ClipboardItem;
+  }
+});
+
+test('closing the token or register dialog natively removes all secrets and is safe to repeat', async () => {
+  const { env, $ } = await signIn({
+    answers: {
+      'POST /api/team/rana/token': () => jsonResponse({
+        member: TEAM[1],
+        token: 'rev-secret',
+        app_key: SAMPLE_KEY,
+        app_qr: SAMPLE_QR,
+      }),
+    },
+  });
+  env.ctx.openRenewDialog(TEAM[1]);
+  $('team-renew-dialog-reason').value = 'lost';
+  await submit($('team-renew-dialog'));
+
+  const tokenDlg = $('team-token-dialog');
+  assert.ok(tokenDlg && tokenDlg.open);
+  tokenDlg.close();
+  tokenDlg.close();
+  assert.equal($('team-token-dialog'), null);
+  assert.doesNotMatch(env.doc.body.innerHTML, /rev-secret|JBSW|data:image\/png/);
+
+  const regDlg = env.ctx.openRegisterDialog(TEAM[2]);
+  let keyPrevented = false;
+  regDlg.dispatchEvent({ type: 'keydown', key: 'Escape', preventDefault() { keyPrevented = true; } });
+  assert.equal(keyPrevented, false, 'Escape may close the register dialog');
+  regDlg.close();
+  assert.equal($('team-register-dialog'), null);
 });
 
 test('a data URL of another type is never used as QR img src', async () => {
@@ -168,6 +267,7 @@ test('a data URL of another type is never used as QR img src', async () => {
   const dlg = $('team-token-dialog');
   assert.ok(dlg);
   assert.equal(dlg.querySelector('img'), null);
+  assert.equal(dlg.querySelectorAll('button').some((b) => b.textContent === 'Copy picture'), false);
   assert.doesNotMatch(env.doc.body.innerHTML, /svg\+xml/);
 });
 

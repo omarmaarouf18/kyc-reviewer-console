@@ -294,12 +294,17 @@ func (p *ReviewerProxy) LoginToken(w http.ResponseWriter, r *http.Request) {
 
 // Logout proxies POST /admin/logout and closes the gate cookie unless the
 // request body asks to keep it (e.g. an idle tab signing out on its own).
+// The session token comes from X-Reviewer-Token first, or from the JSON body's
+// "token" field (used by the public sign-in page). Any upstream error or
+// non-2xx answer responds 502 session_not_ended while still closing the gate
+// unless keep_gate is set.
 func (p *ReviewerProxy) Logout(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, `{"error":"use POST"}`, http.StatusMethodNotAllowed)
 		return
 	}
 	var keepGate bool
+	var bodyToken string
 	if r.Body != nil {
 		if r.ContentLength > maxJSONBody {
 			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "request body too large"})
@@ -317,18 +322,32 @@ func (p *ReviewerProxy) Logout(w http.ResponseWriter, r *http.Request) {
 		}
 		if len(bytes.TrimSpace(raw)) > 0 {
 			var body struct {
-				KeepGate bool `json:"keep_gate"`
+				KeepGate bool   `json:"keep_gate"`
+				Token    string `json:"token"`
 			}
 			if err := json.Unmarshal(raw, &body); err != nil {
 				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
 				return
 			}
 			keepGate = body.KeepGate
+			bodyToken = strings.TrimSpace(body.Token)
 		}
 	}
 
+	reviewerToken := strings.TrimSpace(r.Header.Get(reviewerTokenHeader))
+	if reviewerToken == "" && bodyToken != "" {
+		if len(bodyToken) > maxAuthFieldLen || !validHeaderToken(bodyToken) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{
+				"error": "invalid token",
+				"code":  "invalid_body",
+			})
+			return
+		}
+		reviewerToken = bodyToken
+	}
+
 	upstreamFailed := false
-	if reviewerToken := r.Header.Get(reviewerTokenHeader); reviewerToken != "" {
+	if reviewerToken != "" {
 		const path = "/admin/logout"
 		// #nosec G704 //nolint:gosec -- scheme and host come exclusively from internal config
 		req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, p.authServiceURL+path, nil)
@@ -349,7 +368,7 @@ func (p *ReviewerProxy) Logout(w http.ResponseWriter, r *http.Request) {
 			} else {
 				_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxErrorBody))
 				_ = resp.Body.Close()
-				if resp.StatusCode >= http.StatusInternalServerError {
+				if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 					upstreamFailed = true
 				}
 			}

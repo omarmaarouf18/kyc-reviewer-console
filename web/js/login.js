@@ -276,6 +276,22 @@ export async function boot() {
   $('token-only-btn').addEventListener('click', () => showToken(0));
   $('restart-btn').addEventListener('click', () => showCode());
 
+  // End any leftover session from a tab that reloaded after another tab signed
+  // out. Keep login_message so the reason for returning here is still shown.
+  const leftover = sessionStorage.getItem('session');
+  if (leftover) {
+    sessionStorage.removeItem('session');
+    sessionStorage.removeItem('last_activity');
+    try {
+      Promise.resolve(fetch('/api/logout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: leftover, keep_gate: true }),
+        keepalive: true,
+      })).catch(() => { /* best effort */ });
+    } catch { /* best effort */ }
+  }
+
   // Why the last session ended, left before returning here.
   const ended = sessionStorage.getItem('login_message');
   if (ended) {

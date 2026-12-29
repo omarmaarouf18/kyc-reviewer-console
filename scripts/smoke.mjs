@@ -598,6 +598,34 @@ async function main() {
     teamRegPath = path.join(screensDir, 'team-register-ar.png');
     await fsp.writeFile(teamRegPath, Buffer.from(teamShot.data, 'base64'));
 
+    // Nothing in the dialog has the focus after a click on its text.
+    await evaluate(cdp, sessionId, 'document.activeElement.blur()');
+    for (let i = 0; i < 4; i++) {
+      await cdp.send('Input.dispatchKeyEvent', {
+        type: 'rawKeyDown',
+        key: 'Escape',
+        code: 'Escape',
+        windowsVirtualKeyCode: 27,
+        nativeVirtualKeyCode: 27,
+      }, sessionId);
+      await cdp.send('Input.dispatchKeyEvent', {
+        type: 'keyUp',
+        key: 'Escape',
+        code: 'Escape',
+        windowsVirtualKeyCode: 27,
+        nativeVirtualKeyCode: 27,
+      }, sessionId);
+      await sleep(50);
+    }
+    const afterEscape = await evaluate(cdp, sessionId, `(() => {
+      const dlg = document.getElementById('team-token-dialog');
+      return {
+        open: !!dlg && dlg.open,
+        hasToken: !!dlg && dlg.textContent.includes('smoke-new-member-token-9f8e7d6c5b4a'),
+      };
+    })()`);
+    check('pressing Escape four times keeps the team token dialog open with the token', afterEscape.open && afterEscape.hasToken, JSON.stringify(afterEscape));
+
     await evaluate(cdp, sessionId, `(() => {
       document.getElementById('team-token-done').click();
       location.hash = '#/overview';

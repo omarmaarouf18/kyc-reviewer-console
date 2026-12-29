@@ -192,7 +192,11 @@ class Element extends Node {
   }
   click() { this.dispatchEvent({ type: 'click', preventDefault() {} }); }
   showModal() { this.open = true; }
-  close() { this.open = false; }
+  close() {
+    const wasOpen = this.open;
+    this.open = false;
+    if (wasOpen) this.dispatchEvent({ type: 'close' });
+  }
   focus() { this.focused = true; }
   blur() { this.focused = false; }
 

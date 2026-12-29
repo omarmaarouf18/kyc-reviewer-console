@@ -83,14 +83,16 @@ Each entry describes the console as it was when the change was made.
   full unit tests in `web/login_test.js` (`loadLogin` in `web/testdom.js`).
   `session.js` now leaves via `leave(reason)` (`sessionStorage.login_message`
   + `location.replace('/login')`); every exit calls `POST /api/logout` (a public
-  route returning `502 session_not_ended` if upstream is down or 5xx, `200` on
-  2xx/4xx) with `keepalive: true`: Sign out clears the screen at once, sends
+  route taking the session from `X-Reviewer-Token` or the JSON body's `token`
+  field, returning `502 session_not_ended` on any upstream error or non-2xx
+  status) with `keepalive: true`: Sign out clears the screen at once, sends
   `{}`, and waits up to 3s (leaving a warning in `login_message` if not
   confirmed); idle timeout and 401 send `{"keep_gate":true}` without waiting,
   and concurrent 401s trigger a single `/api/logout` and redirect keeping the
   first reason. `core/api.js` maps `session_ended`, `code_required`, and
-  `app_not_registered`. `login.js` strips invisible/whitespace characters from
-  pasted tokens and backup codes and treats `invalid_body` as wrong input.
+  `app_not_registered`. `login.js` clears and logs out any leftover `session`
+  on boot, strips invisible/whitespace characters from pasted tokens and backup
+  codes, and treats `invalid_body` as wrong input.
 - **Team page**: added authenticator app registration (`POST /api/team/{id}/register`).
   Adding or renewing opens a numbered three-step dialog showing the token, PNG
   QR (`data:image/png;base64,` only), grouped manual key (copied without

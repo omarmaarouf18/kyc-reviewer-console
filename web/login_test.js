@@ -20,7 +20,7 @@ async function bootLogin({ lang = 'en', tokenOnly = false, storage, answers = {}
     fetch: async (url, options) => {
       const method = options?.method || 'GET';
       const body = options?.body ? JSON.parse(options.body) : null;
-      calls.push({ url, method, body });
+      calls.push({ url, method, body, headers: options?.headers || {}, keepalive: options?.keepalive });
       const key = `${method} ${url}`;
       if (answers[key]) return answers[key](body);
       if (key === 'GET /api/login') return jsonResponse({ token_only: tokenOnly });
@@ -319,6 +319,61 @@ test('invalid_body shows wrong-code, wrong-backup or wrong-token text, not faile
     await tokenStep.env.login.submitToken();
     assert.equal(tokenStep.$('token-error').textContent, tokenStep.env.i18n.t('login.token.wrong'));
     assert.notEqual(tokenStep.$('token-error').textContent, failed);
+  }
+});
+
+test('boot ends a leftover session immediately, keeps login_message, and skips logout without one', async () => {
+  const storage = new Map([
+    ['session', 'leftover-sess'],
+    ['last_activity', '1700000000000'],
+    ['login_message', 'Signed out earlier.'],
+  ]);
+  let sessionGoneBeforeConfig = false;
+  const { calls, $ } = await bootLogin({
+    storage,
+    answers: {
+      'GET /api/login': () => {
+        sessionGoneBeforeConfig = !storage.has('session') && !storage.has('last_activity');
+        return jsonResponse({ token_only: false });
+      },
+      'POST /api/logout': () => jsonResponse({ status: 'ok' }),
+    },
+  });
+
+  assert.equal(sessionGoneBeforeConfig, true, 'session and last_activity are removed before awaiting');
+  assert.equal(storage.has('session'), false);
+  assert.equal(storage.has('last_activity'), false);
+  assert.equal($('code-error').hidden, false);
+  assert.equal($('code-error').textContent, 'Signed out earlier.');
+
+  const out = calls.find((c) => c.url === '/api/logout');
+  assert.ok(out, 'leftover session triggers POST /api/logout');
+  assert.equal(out.method, 'POST');
+  assert.equal(out.headers['Content-Type'], 'application/json');
+  assert.equal(out.keepalive, true);
+  assert.deepEqual(out.body, { token: 'leftover-sess', keep_gate: true });
+
+  const clean = await bootLogin();
+  assert.equal(clean.calls.some((c) => c.url === '/api/logout'), false, 'no /api/logout without a leftover session');
+});
+
+test('a failing leftover /api/logout shows no error and does not stop boot', async () => {
+  for (const answer of [
+    () => Promise.reject(new Error('network down')),
+    () => jsonResponse({ error: 'upstream unavailable', code: 'session_not_ended' }, 502),
+  ]) {
+    const storage = new Map([['session', 'leftover-sess'], ['last_activity', '1700000000000']]);
+    const { $ } = await bootLogin({
+      storage,
+      tokenOnly: true,
+      answers: { 'POST /api/logout': answer },
+    });
+    await settle();
+    assert.equal(storage.has('session'), false);
+    assert.equal(storage.has('last_activity'), false);
+    assert.equal($('code-error').hidden, true);
+    assert.equal($('code-error').textContent, '');
+    assert.equal($('token-only-btn').hidden, false, 'boot still completed');
   }
 });
 

@@ -29,7 +29,7 @@ const APP_STATES = ['none', 'waiting', 'registered'];
 addTranslations('team', {
   ar: {
     title: 'فريق الكونسول',
-    intro: 'كل واحد بيدخل بكود تطبيق المصادقة والتوكن بتاعه (بيشتغل 90 يوم). التوكن الجديد بيطلع معاه QR جديد، فالموظف هيمسحه من تاني. أي تغيير هنا بيتنفذ فوراً وبيتسجل باسمك.',
+    intro: 'كل واحد بيدخل بكود تطبيق المصادقة والتوكن بتاعه (بيشتغل 90 يوم). التوكن الجديد بيطلع معاه QR جديد، فالموظف هيعمل سكان من تاني. أي تغيير هنا بيتنفذ فوراً وبيتسجل باسمك.',
     refresh: 'تحديث',
     add: 'إضافة موظف',
     empty: 'لسه مفيش حد في الفريق.',
@@ -58,19 +58,21 @@ addTranslations('team', {
     addDialog: { title: 'إضافة موظف', submit: 'إضافة' },
     roleDialog: { title: 'تغيير رول {name}', submit: 'تغيير' },
     stopDialog: { title: 'إيقاف {name}', description: 'مش هيقدر يدخل الكونسول من دلوقتي، وأي محادثة مفتوحة معاه هتتقفل. تقدر ترجعه بعدين بتوكن جديد.', submit: 'إيقاف' },
-    renewDialog: { title: 'توكن جديد لـ {name}', description: 'التوكن القديم هيقف فوراً، والجديد هيظهر مرة واحدة مع QR جديد، فالموظف هيمسحه من تاني.', submit: 'طلع توكن جديد' },
+    renewDialog: { title: 'توكن جديد لـ {name}', description: 'التوكن القديم هيقف فوراً، والجديد هيظهر مرة واحدة مع QR جديد، فالموظف هيعمل سكان من تاني.', submit: 'طلع توكن جديد' },
     token: {
       title: 'تجهيز دخول {name}',
       once: 'التوكن والـ QR مش هيظهروا تاني. ابعت التوكن وصورة الـ QR في مكانين مختلفين، وامسح الصورة بعد ما تسجل التطبيق.',
       step1: 'ابعت التوكن للموظف',
-      step2: 'ابعت صورة الـ QR عشان يمسحها في تطبيق المصادقة',
+      step2: 'ابعت صورة الـ QR عشان يعملها سكان في تطبيق المصادقة',
       step3: 'اكتب الكود اللي هيبعته من التطبيق',
       qrAlt: 'كود QR لتطبيق المصادقة بتاع {name}',
-      manualKey: 'لو مش عارف يمسح الصورة، يكتب المفتاح ده بإيده:',
+      manualKey: 'لو مش عارف يعمل سكان للصورة، يكتب المفتاح ده بإيده:',
       copy: 'نسخ التوكن',
       copyKey: 'نسخ المفتاح',
+      copyQr: 'نسخ الصورة',
       copied: 'اتنسخ',
       copyFailed: 'ما اتنسخش، حدده وانسخه بإيدك.',
+      copyQrFailed: 'ما اتنسختش. احفظ الصورة بكليك يمين عليها.',
       codeLabel: 'كود التطبيق (6 أرقام)',
       codeNote: 'الموظف عنده حوالي دقيقة من أول ما الكود يظهر في التطبيق.',
       codeRequired: 'اكتب الـ 6 أرقام اللي ظاهرين في التطبيق.',
@@ -148,8 +150,10 @@ addTranslations('team', {
       manualKey: 'If they cannot scan the picture, they can type this key by hand:',
       copy: 'Copy token',
       copyKey: 'Copy key',
+      copyQr: 'Copy picture',
       copied: 'Copied',
       copyFailed: 'Could not copy. Select it and copy it by hand.',
+      copyQrFailed: 'Could not copy. Right-click the picture to save it.',
       codeLabel: 'App code (6 digits)',
       codeNote: 'The member has about a minute from when the app shows the code.',
       codeRequired: 'Enter the 6 digits shown in the app.',
@@ -440,15 +444,22 @@ export function openRenewDialog(member) {
   });
 }
 
-function copyButton(labelKey, value, statusEl) {
+function pngBlob(dataUrl) {
+  const raw = atob(dataUrl.slice(PNG_DATA_URL.length));
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return new Blob([bytes], { type: 'image/png' });
+}
+
+function copyButton(labelKey, write, statusEl, failKey = 'team.token.copyFailed') {
   const btn = el('button', 'secondary', t(labelKey));
   btn.type = 'button';
   btn.addEventListener('click', async () => {
     try {
-      await navigator.clipboard.writeText(value);
+      await (typeof write === 'function' ? write() : navigator.clipboard.writeText(write));
       statusEl.textContent = t('team.token.copied');
     } catch {
-      statusEl.textContent = t('team.token.copyFailed');
+      statusEl.textContent = t(failKey);
     }
   });
   return btn;
@@ -539,15 +550,22 @@ function registerCodeBlock(member, idPrefix, onRegistered) {
 // everything from the DOM.
 export function showToken({ member, token, app_key: appKey, app_qr: appQr }) {
   const old = document.getElementById('team-token-dialog');
-  if (old) old.remove();
+  if (old) {
+    old.close();
+    old.remove();
+  }
   const dlg = el('dialog');
   dlg.id = 'team-token-dialog';
   dlg.setAttribute('data-dynamic', 'true');
+  let cleaned = false;
   const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
     dlg.textContent = '';
-    dlg.close();
+    if (dlg.open) dlg.close();
     dlg.remove();
   };
+  dlg.addEventListener('close', cleanup);
 
   dlg.appendChild(el('h2', '', t('team.token.title', { name: nameOf(member) })));
   dlg.appendChild(el('p', 'warning-callout', t('team.token.once')));
@@ -571,10 +589,23 @@ export function showToken({ member, token, app_key: appKey, app_qr: appQr }) {
   step2.appendChild(el('div', 'token-step-head', t('team.token.step2')));
   const qrWrap = el('div', 'token-qr-wrap');
   if (typeof appQr === 'string' && appQr.startsWith(PNG_DATA_URL)) {
+    const qrCol = el('div', 'token-qr-col');
     const img = el('img', 'token-qr');
     img.src = appQr;
     img.alt = t('team.token.qrAlt', { name: nameOf(member) });
-    qrWrap.appendChild(img);
+    const qrStatus = el('p', 'muted small');
+    qrStatus.setAttribute('role', 'status');
+    qrCol.append(
+      img,
+      copyButton(
+        'team.token.copyQr',
+        () => navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob(appQr) })]),
+        qrStatus,
+        'team.token.copyQrFailed',
+      ),
+      qrStatus,
+    );
+    qrWrap.appendChild(qrCol);
   }
   if (appKey) {
     const keyWrap = el('div', 'token-key-wrap');
@@ -606,8 +637,12 @@ export function showToken({ member, token, app_key: appKey, app_qr: appQr }) {
   done.addEventListener('click', cleanup);
   menu.appendChild(done);
   dlg.appendChild(menu);
-  // Escape must not throw away a token that nobody copied.
+  // Escape must not throw away a token that nobody copied. Chromium only
+  // honours cancel preventDefault once, so stop Escape on keydown too, and
+  // closedby covers a click on the text, after which the dialog gets no keys.
+  dlg.setAttribute('closedby', 'none');
   dlg.addEventListener('cancel', (e) => e.preventDefault());
+  dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape') e.preventDefault(); });
 
   document.body.appendChild(dlg);
   dlg.showModal();
@@ -617,15 +652,22 @@ export function showToken({ member, token, app_key: appKey, app_qr: appQr }) {
 // is waiting to be registered.
 export function openRegisterDialog(member) {
   const old = document.getElementById('team-register-dialog');
-  if (old) old.remove();
+  if (old) {
+    old.close();
+    old.remove();
+  }
   const dlg = el('dialog');
   dlg.id = 'team-register-dialog';
   dlg.setAttribute('data-dynamic', 'true');
+  let cleaned = false;
   const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
     dlg.textContent = '';
-    dlg.close();
+    if (dlg.open) dlg.close();
     dlg.remove();
   };
+  dlg.addEventListener('close', cleanup);
 
   dlg.appendChild(el('h2', '', t('team.registerDialog.title', { name: nameOf(member) })));
   const block = registerCodeBlock(member, 'team-register', cleanup);
