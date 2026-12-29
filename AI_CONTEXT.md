@@ -32,11 +32,11 @@ CONSOLE-V2. The README's Features section describes every page.
   `GATEWAY_INTERNAL_URL`, `PORT`) with empty-secret fail-fast guard.
 - `internal/proxy` — proxy handlers, one group per page:
   1. KYC Queue & Review (`/api/queue`, `/api/review`, `/api/documents/view`)
-  2. Accounts Directory & Suspensions (`/api/accounts`, `/api/accounts/suspend`, `/api/accounts/reactivate`)
+  2. Accounts Directory & Suspensions (`/api/accounts`, `/api/accounts/{id}` and its `activity`, `/api/accounts/suspend`, `/api/accounts/reactivate`)
   3. Disputes & Escrow Reconciliation (`/api/reconciliation/queue`, `/api/reconciliation/resolve`)
-  4. Subscriptions Management (`/api/subscriptions`, `/api/subscriptions/activate`, `/api/subscriptions/revoke`)
+  4. Subscriptions Management (`/api/subscriptions`, `/api/subscriptions/queue`, `/api/subscriptions/activate`, `/api/subscriptions/revoke`)
   5. Support Tickets (`/api/tickets`, `/api/tickets/resolve`, `/api/tickets/accept`, `/api/tickets/transfer`, `/api/tickets/history`, `/api/tickets/attachment`, `/api/chat/ws`)
-  6. Payout Requests (`/api/payouts`, `/api/payouts/reject`): proxying to `user-service` (`/admin/payouts`, `/admin/payouts/reject`), with mandatory rejection reason (1–1000 chars) and wallet balance restoration.
+  6. Payout Requests (`/api/payouts`, `/api/payouts/reject`, `/api/payouts/reveal-account`): proxying to `user-service` (`/admin/payouts`, `/admin/payouts/reject`), with mandatory rejection reason (1–1000 chars) and wallet balance restoration.
   7. Audit Log (`/api/audit`): proxying to `auth-service` (`GET /admin/audit`, the merged fan-out of every service's `admin_audit` records with a per-source `ok`/`unavailable` map).
   8. App Version Policy (`/api/version`): proxying to the `api-gateway` over `GATEWAY_INTERNAL_URL` (`GET|PUT /admin/version`); the reason is validated locally (1-1000 chars) and the policy fields are forwarded untouched. The gateway only answers on the internal network and only with the internal-CA client certificate.
   9. Admin Announcements (`/api/notifications/send`, `/api/notifications/sends`, `/api/notifications/sends/{id}`): proxying to `notification-service` (`/admin/notifications/send`, `/admin/notifications/sends`, `/admin/notifications/sends/{id}`). The reason, the bilingual title/body, the deep link and the audience selection are validated locally (the service's own contract); the service owns the audience lookup, the fan-out, the idempotency replay and the 5-sends-per-hour rate limit.

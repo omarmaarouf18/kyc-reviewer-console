@@ -176,7 +176,7 @@ Deploy the container on the same compose network (`saas-net`) so downstream serv
    - Filters by reviewer (`actor_id`; a known name is turned into its id), action, target id and date range; every field is rendered as text.
    - A warning names every source that did not answer, so a partial log is never mistaken for a complete one.
 10. **App Version Policy** (`/api/version` → api-gateway `GET|PUT /admin/version`):
-   - Shows the latest release, the minimum supported version, the enforcement flag, the store download URL and the policy revision.
+   - Shows the latest release, the minimum supported version, the enforcement flag, the download URL and the policy revision. Only old installs, which do not say which app they are, still get this download URL; each current app gets the link to its own APK from the gateway.
    - Update the policy with a mandatory reason (1–1000 chars); the proxy validates the reason locally and forwards the policy fields untouched.
    - The gateway is reached over `GATEWAY_INTERNAL_URL` with the console's internal-CA client certificate (it answers 403 otherwise).
 11. **Notifications & Announcements** (`/api/notifications/send`, `/api/notifications/sends`, `/api/notifications/sends/{id}` → notification-service):
