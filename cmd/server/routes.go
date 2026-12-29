@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/omarmaarouf18/kyc-reviewer-console/internal/gate"
 	"github.com/omarmaarouf18/kyc-reviewer-console/internal/proxy"
 )
 
@@ -20,86 +21,123 @@ type route struct {
 	path    string
 	methods []string
 	handler http.HandlerFunc
+	public  bool
 }
 
 func apiRoutes(p *proxy.ReviewerProxy) []route {
 	get := []string{http.MethodGet}
 	post := []string{http.MethodPost}
 	return []route{
-		{"/api/overview", get, p.Overview},
-		{"/api/overview/trends", get, p.OverviewTrends},
-		{"/api/services", get, p.Services},
-		{"/api/services/{id}", get, p.Service},
-		{"/api/services/{id}/photo", get, p.ServicePhoto},
-		{"/api/services/{id}/hide", post, p.HideService},
-		{"/api/services/{id}/unhide", post, p.UnhideService},
-		{"/api/services/{id}/photo/remove", post, p.RemoveServicePhoto},
-		{"/api/jobs", get, p.Jobs},
-		{"/api/jobs/{id}", get, p.JobDetail},
-		{"/api/jobs/{id}/cancel", post, p.CancelJob},
-		{"/api/jobs/{id}/reveal-phones", post, p.RevealJobPhones},
-		{"/api/jobs/{id}/complete-stuck-cod", post, p.CompleteStuckCOD},
-		{"/api/queue", get, p.Queue},
-		{"/api/review", post, p.Review},
-		{"/api/documents/view", get, p.DocumentView},
-		{"/api/documents/user", get, p.UserDocuments},
-		{"/api/accounts", get, p.Accounts},
-		{"/api/accounts/{id}", get, p.Account},
-		{"/api/accounts/{id}/activity", get, p.AccountActivity},
-		{"/api/accounts/suspend", post, p.Suspend},
-		{"/api/accounts/reactivate", post, p.Reactivate},
-		{"/api/reconciliation/queue", get, p.ReconciliationQueue},
-		{"/api/reconciliation/resolve", post, p.ResolveReconciliation},
-		{"/api/subscriptions", get, p.Subscriptions},
-		{"/api/subscriptions/queue", get, p.SubscriptionQueue},
-		{"/api/subscriptions/activate", post, p.ActivateSubscription},
-		{"/api/subscriptions/revoke", post, p.RevokeSubscription},
-		{"/api/payouts", get, p.Payouts},
-		{"/api/payouts/reject", post, p.RejectPayout},
-		{"/api/payouts/reveal-account", post, p.RevealPayoutAccount},
-		{"/api/me", get, p.Me},
-		{"/api/staff", get, p.Staff},
-		{"/api/approvals", []string{http.MethodGet, http.MethodPost}, p.Approvals},
-		{"/api/approvals/{id}/approve", post, p.ApproveRequest},
-		{"/api/approvals/{id}/reject", post, p.RejectRequest},
-		{"/api/approvals/{id}/cancel", post, p.CancelRequest},
-		{"/api/team", []string{http.MethodGet, http.MethodPost}, p.Team},
-		{"/api/team/{id}/role", post, p.TeamRole},
-		{"/api/team/{id}/stop", post, p.TeamStop},
-		{"/api/team/{id}/token", post, p.TeamToken},
-		{"/api/roles", []string{http.MethodGet, http.MethodPost}, p.Roles},
-		{"/api/roles/{id}", post, p.UpdateRole},
-		{"/api/roles/{id}/delete", post, p.DeleteRole},
-		{"/api/audit", get, p.Audit},
-		{"/api/version", []string{http.MethodGet, http.MethodPut}, p.Version},
-		{"/api/notifications/send", post, p.NotificationSend},
-		{"/api/notifications/sends", get, p.NotificationSends},
-		{"/api/notifications/sends/{id}", get, p.NotificationSendDetail},
-		{"/api/tickets", get, p.Tickets},
-		{"/api/tickets/accept", post, p.AcceptTicket},
-		{"/api/tickets/transfer", post, p.TransferTicket},
-		{"/api/tickets/history", get, p.TicketsHistory},
-		{"/api/chat/history", get, p.TicketsHistory},
-		{"/api/tickets/resolve", post, p.ResolveTicket},
-		{"/api/tickets/attachment", post, p.TicketAttachment},
-		{"/api/chat/attachments/view", get, p.AttachmentView},
-		{"/api/chat/ws", get, p.ChatWebSocket},
+		{path: "/api/login", methods: get, handler: p.Login, public: true},
+		{path: "/api/login/code", methods: post, handler: p.LoginCode, public: true},
+		{path: "/api/login/token", methods: post, handler: p.LoginToken, public: true},
+		{path: "/api/logout", methods: post, handler: p.Logout},
+		{path: "/api/overview", methods: get, handler: p.Overview},
+		{path: "/api/overview/trends", methods: get, handler: p.OverviewTrends},
+		{path: "/api/services", methods: get, handler: p.Services},
+		{path: "/api/services/{id}", methods: get, handler: p.Service},
+		{path: "/api/services/{id}/photo", methods: get, handler: p.ServicePhoto},
+		{path: "/api/services/{id}/hide", methods: post, handler: p.HideService},
+		{path: "/api/services/{id}/unhide", methods: post, handler: p.UnhideService},
+		{path: "/api/services/{id}/photo/remove", methods: post, handler: p.RemoveServicePhoto},
+		{path: "/api/jobs", methods: get, handler: p.Jobs},
+		{path: "/api/jobs/{id}", methods: get, handler: p.JobDetail},
+		{path: "/api/jobs/{id}/cancel", methods: post, handler: p.CancelJob},
+		{path: "/api/jobs/{id}/reveal-phones", methods: post, handler: p.RevealJobPhones},
+		{path: "/api/jobs/{id}/complete-stuck-cod", methods: post, handler: p.CompleteStuckCOD},
+		{path: "/api/queue", methods: get, handler: p.Queue},
+		{path: "/api/review", methods: post, handler: p.Review},
+		{path: "/api/documents/view", methods: get, handler: p.DocumentView},
+		{path: "/api/documents/user", methods: get, handler: p.UserDocuments},
+		{path: "/api/accounts", methods: get, handler: p.Accounts},
+		{path: "/api/accounts/{id}", methods: get, handler: p.Account},
+		{path: "/api/accounts/{id}/activity", methods: get, handler: p.AccountActivity},
+		{path: "/api/accounts/suspend", methods: post, handler: p.Suspend},
+		{path: "/api/accounts/reactivate", methods: post, handler: p.Reactivate},
+		{path: "/api/reconciliation/queue", methods: get, handler: p.ReconciliationQueue},
+		{path: "/api/reconciliation/resolve", methods: post, handler: p.ResolveReconciliation},
+		{path: "/api/subscriptions", methods: get, handler: p.Subscriptions},
+		{path: "/api/subscriptions/queue", methods: get, handler: p.SubscriptionQueue},
+		{path: "/api/subscriptions/activate", methods: post, handler: p.ActivateSubscription},
+		{path: "/api/subscriptions/revoke", methods: post, handler: p.RevokeSubscription},
+		{path: "/api/payouts", methods: get, handler: p.Payouts},
+		{path: "/api/payouts/reject", methods: post, handler: p.RejectPayout},
+		{path: "/api/payouts/reveal-account", methods: post, handler: p.RevealPayoutAccount},
+		{path: "/api/me", methods: get, handler: p.Me},
+		{path: "/api/staff", methods: get, handler: p.Staff},
+		{path: "/api/approvals", methods: []string{http.MethodGet, http.MethodPost}, handler: p.Approvals},
+		{path: "/api/approvals/{id}/approve", methods: post, handler: p.ApproveRequest},
+		{path: "/api/approvals/{id}/reject", methods: post, handler: p.RejectRequest},
+		{path: "/api/approvals/{id}/cancel", methods: post, handler: p.CancelRequest},
+		{path: "/api/team", methods: []string{http.MethodGet, http.MethodPost}, handler: p.Team},
+		{path: "/api/team/{id}/role", methods: post, handler: p.TeamRole},
+		{path: "/api/team/{id}/stop", methods: post, handler: p.TeamStop},
+		{path: "/api/team/{id}/token", methods: post, handler: p.TeamToken},
+		{path: "/api/team/{id}/register", methods: post, handler: p.TeamRegister},
+		{path: "/api/roles", methods: []string{http.MethodGet, http.MethodPost}, handler: p.Roles},
+		{path: "/api/roles/{id}", methods: post, handler: p.UpdateRole},
+		{path: "/api/roles/{id}/delete", methods: post, handler: p.DeleteRole},
+		{path: "/api/audit", methods: get, handler: p.Audit},
+		{path: "/api/version", methods: []string{http.MethodGet, http.MethodPut}, handler: p.Version},
+		{path: "/api/notifications/send", methods: post, handler: p.NotificationSend},
+		{path: "/api/notifications/sends", methods: get, handler: p.NotificationSends},
+		{path: "/api/notifications/sends/{id}", methods: get, handler: p.NotificationSendDetail},
+		{path: "/api/tickets", methods: get, handler: p.Tickets},
+		{path: "/api/tickets/accept", methods: post, handler: p.AcceptTicket},
+		{path: "/api/tickets/transfer", methods: post, handler: p.TransferTicket},
+		{path: "/api/tickets/history", methods: get, handler: p.TicketsHistory},
+		{path: "/api/chat/history", methods: get, handler: p.TicketsHistory},
+		{path: "/api/tickets/resolve", methods: post, handler: p.ResolveTicket},
+		{path: "/api/tickets/attachment", methods: post, handler: p.TicketAttachment},
+		{path: "/api/chat/attachments/view", methods: get, handler: p.AttachmentView},
+		{path: "/api/chat/ws", methods: get, handler: p.ChatWebSocket},
 	}
 }
 
 // newHandler builds the console's full HTTP surface: API routes, the static
-// UI, and the security headers applied to every response.
-func newHandler(p *proxy.ReviewerProxy, webDir string) http.Handler {
+// UI, the sign-in gate, cross-origin protection, and security headers.
+func newHandler(p *proxy.ReviewerProxy, webDir, internalToken string) http.Handler {
+	g := gate.New(internalToken)
+	if p != nil {
+		p.SetGate(g)
+	}
 	mux := http.NewServeMux()
 	mux.Handle("/healthz", allowMethods([]string{http.MethodGet, http.MethodHead}, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
 	}))
+	public := map[string]bool{"/healthz": true}
+	for path := range publicFiles {
+		if _, ok := staticFiles[path]; ok {
+			public[path] = true
+		}
+	}
 	for _, rt := range apiRoutes(p) {
 		mux.Handle(rt.path, allowMethods(rt.methods, rt.handler))
+		if rt.public {
+			public[rt.path] = true
+		}
 	}
-	mux.Handle("/", staticHandler(webDir))
-	return securityHeaders(mux)
+	mux.Handle("/", staticHandler(webDir, g))
+	return securityHeaders(http.NewCrossOriginProtection().Handler(gateMiddleware(g, public, mux)))
+}
+
+// gateMiddleware checks the signed gate cookie on the exact request path
+// before ServeMux runs so path cleaning cannot leak or redirect closed routes.
+func gateMiddleware(g *gate.Gate, public map[string]bool, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !public[r.URL.Path] && !g.IsOpen(r) {
+			if r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusUnauthorized)
+				_, _ = w.Write([]byte(`{"error":"unauthorized"}`))
+				return
+			}
+			http.NotFound(w, r)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // allowMethods answers 405 (with an Allow header) before the handler runs
@@ -123,8 +161,12 @@ func allowMethods(methods []string, h http.HandlerFunc) http.Handler {
 // they sit in web/js/.
 var staticFiles = map[string]string{
 	"/":                          "index.html",
+	"/login":                     "login.html",
+	"/login.css":                 "login.css",
 	"/index.html":                "index.html",
 	"/style.css":                 "style.css",
+	"/js/login.js":               "js/login.js",
+	"/js/login-boot.js":          "js/login-boot.js",
 	"/js/boot.js":                "js/boot.js",
 	"/js/main.js":                "js/main.js",
 	"/js/app.js":                 "js/app.js",
@@ -178,6 +220,22 @@ var staticFiles = map[string]string{
 	"/fonts/IBMPlexSansArabic-Bold.woff2":     "fonts/IBMPlexSansArabic-Bold.woff2",
 }
 
+// publicFiles is the subset of staticFiles served without a gate cookie.
+// Anything not listed here requires the cookie.
+var publicFiles = map[string]bool{
+	"/":                                      true,
+	"/login":                                 true,
+	"/login.css":                             true,
+	"/js/login.js":                           true,
+	"/js/login-boot.js":                      true,
+	"/js/core/i18n.js":                       true,
+	"/js/core/theme.js":                      true,
+	"/fonts/IBMPlexSansArabic-Regular.woff2": true,
+	"/fonts/IBMPlexSansArabic-Medium.woff2":  true,
+	"/fonts/IBMPlexSansArabic-SemiBold.woff2": true,
+	"/fonts/IBMPlexSansArabic-Bold.woff2":     true,
+}
+
 // staticETags computes the strong ETag (SHA-256 first 16 hex characters, quoted)
 // for every entry in staticFiles. Files are read once at startup. If a file is
 // missing on disk, it is omitted from the cache so that it 404s at request time
@@ -199,6 +257,9 @@ func staticETags(webDir string) map[string]string {
 
 	etags := make(map[string]string, len(staticFiles))
 	for urlPath, relPath := range staticFiles {
+		if urlPath == "/" || urlPath == "/login" {
+			continue
+		}
 		if etag, ok := contentHashes[relPath]; ok {
 			etags[urlPath] = etag
 		}
@@ -206,7 +267,7 @@ func staticETags(webDir string) map[string]string {
 	return etags
 }
 
-func staticHandler(webDir string) http.Handler {
+func staticHandler(webDir string, g *gate.Gate) http.Handler {
 	etags := staticETags(webDir)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name, ok := staticFiles[r.URL.Path]
@@ -217,6 +278,20 @@ func staticHandler(webDir string) http.Handler {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if r.URL.Path == "/" || r.URL.Path == "/login" {
+			if r.URL.Path == "/" && (g == nil || !g.IsOpen(r)) {
+				name = "login.html"
+			}
+			w.Header().Set("Cache-Control", "no-store")
+			req := r.Clone(r.Context())
+			req.Header.Del("If-None-Match")
+			req.Header.Del("If-Modified-Since")
+			req.Header.Del("If-Match")
+			req.Header.Del("If-Unmodified-Since")
+			req.Header.Del("Range")
+			http.ServeFile(w, req, filepath.Join(webDir, name))
 			return
 		}
 		w.Header().Set("Cache-Control", "no-cache")
@@ -264,7 +339,7 @@ func securityHeaders(next http.Handler) http.Handler {
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 		h.Set("X-Frame-Options", "DENY")
-		if strings.HasPrefix(r.URL.Path, "/api/") {
+		if r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") {
 			h.Set("Cache-Control", "no-store")
 		}
 		next.ServeHTTP(w, r)

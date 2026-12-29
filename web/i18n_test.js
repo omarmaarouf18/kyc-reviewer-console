@@ -96,10 +96,10 @@ test('every text of the page exists in both languages', async () => {
   const keys = new Set([...html.matchAll(/data-i18n(?:-placeholder|-title|-label)?="([^"]+)"/g)].map((m) => m[1]));
   const js = path.join(__dirname, 'js');
   for (const file of fs.readdirSync(js, { recursive: true })) {
-    if (!file.endsWith('.js')) continue;
+    if (!file.endsWith('.js') || file === 'login.js') continue; // a page of its own
     for (const m of fs.readFileSync(path.join(js, file), 'utf8').matchAll(/\b(?:t|detail|askText|panel|row|fact)\('([A-Za-z0-9_]+\.[A-Za-z0-9_.]+)'/g)) keys.add(m[1]);
   }
-  keys.delete('nav.overview'); // also written as an example in i18n.js
+  keys.delete('section.title'); // only written as an example in i18n.js
   assert.deepEqual([...keys].filter((k) => !env.ctx.hasText(k)), []);
 });
 

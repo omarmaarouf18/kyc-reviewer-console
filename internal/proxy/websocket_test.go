@@ -154,6 +154,33 @@ func TestChatWebSocket_CarriesTheReviewerIPOnly(t *testing.T) {
 	}
 }
 
+func TestChatWebSocket_StripsInternalCookiesAndSpoofedIP(t *testing.T) {
+	chat := &fakeChatService{}
+	upstream := httptest.NewServer(http.HandlerFunc(chat.handler))
+	defer upstream.Close()
+	p := NewWithServices("internal-test", upstream.URL, upstream.URL, upstream.URL, upstream.Client())
+	console := httptest.NewServer(http.HandlerFunc(p.ChatWebSocket))
+	defer console.Close()
+
+	// No X-Forwarded-For: visitor's spoofed X-Console-Client-IP must be deleted
+	// rather than passing through, alongside Cookie and internal headers.
+	resp := handshakeWithHeaders(t, console.URL, "/api/chat/ws", "kyc-console-auth, 0123abcd", map[string]string{
+		"Cookie":              "__Host-gate=secret; __Host-device=dev",
+		"X-Console-Device":    "spoofed-device",
+		"X-Internal-Token":    "spoofed-internal",
+		"X-Reviewer-Token":    "spoofed-reviewer",
+		"X-Console-Client-IP": "198.51.100.99",
+	})
+	if resp.StatusCode != http.StatusSwitchingProtocols {
+		t.Fatalf("status = %d, want 101", resp.StatusCode)
+	}
+	for _, h := range []string{"Cookie", "X-Console-Device", "X-Internal-Token", "X-Reviewer-Token", "X-Console-Client-IP"} {
+		if got := chat.gotHeaders.Get(h); got != "" {
+			t.Errorf("%s leaked to chat-service: %q", h, got)
+		}
+	}
+}
+
 func TestUpstreamFailureLogs_NeverContainTokens(t *testing.T) {
 	var buf bytes.Buffer
 	prev := log.Writer()

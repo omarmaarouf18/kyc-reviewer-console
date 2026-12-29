@@ -1,6 +1,5 @@
 /* The sign-in page. It is served before anyone has signed in, so it stands on
-   its own: style.css names every page of the console. Colours are the tokens
-   of style.css. */
+   its own without loading the main stylesheet. Colours match its tokens. */
 
 :root {
   --page: #0d1321;

@@ -1,6 +1,6 @@
 // The sign-in page: first the code of the authenticator app, then the
-// person's own token. It is the only script a visitor without a session gets,
-// so it names nothing of the console.
+// person's own token. It is the only page script a visitor without a session
+// gets, so it does not describe what is behind it.
 
 import { addTranslations, detectLanguage, getLanguage, setLanguage, t } from './core/i18n.js';
 import { applyTheme, getTheme } from './core/theme.js';
@@ -255,7 +255,7 @@ export async function boot() {
   $('token-only-btn').addEventListener('click', () => showToken(0));
   $('restart-btn').addEventListener('click', () => showCode());
 
-  // Why the last session ended, left by the console.
+  // Why the last session ended, left before returning here.
   const ended = sessionStorage.getItem('login_message');
   if (ended) {
     sessionStorage.removeItem('login_message');
