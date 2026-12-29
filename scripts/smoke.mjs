@@ -4,10 +4,13 @@
 // It boots the REAL console server (the Go binary) against a stub of the
 // internal services, drives a headless Chrome over the DevTools protocol
 // (no npm dependency: Node's global WebSocket talks CDP directly) and
-// asserts that the shell boots, renders every page and logs no error.
+// asserts that the gate, sign-in page, console shell, every page, Team
+// registration dialog and sign-out work with no logged errors.
 //
 // It also writes the reference screenshots into docs/screens/:
+//   login-ar.png         — Sign-in page (Arabic, RTL)
 //   console-ar-light.png — Arabic (RTL), light theme
+//   team-register-ar.png — Team setup dialog with token, QR and code field
 //   console-en-dark.png  — English (LTR), dark theme
 //
 // Usage: node scripts/smoke.mjs [--screens <dir>] [--headful]
@@ -19,6 +22,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -30,14 +34,82 @@ function argValue(flag) {
   return i >= 0 ? args[i + 1] : null;
 }
 
+// Build a valid grayscale PNG data URL shaped like a QR code for the stub.
+function makeSampleQRDataURL() {
+  const size = 128;
+  const cell = 8;
+  const grid = size / cell;
+  const raw = Buffer.alloc(size * (size + 1));
+  const finder = (gx, gy, ox, oy) => {
+    const dx = gx - ox;
+    const dy = gy - oy;
+    if (dx < 0 || dy < 0 || dx > 4 || dy > 4) return false;
+    return dx === 0 || dx === 4 || dy === 0 || dy === 4 || (dx === 2 && dy === 2);
+  };
+  for (let y = 0; y < size; y++) {
+    const row = y * (size + 1);
+    raw[row] = 0;
+    const gy = Math.floor(y / cell);
+    for (let x = 0; x < size; x++) {
+      const gx = Math.floor(x / cell);
+      const border = gx === 0 || gy === 0 || gx === grid - 1 || gy === grid - 1;
+      const dark = !border && (
+        finder(gx, gy, 1, 1) ||
+        finder(gx, gy, grid - 6, 1) ||
+        finder(gx, gy, 1, grid - 6) ||
+        ((gx * 7 + gy * 13) % 3 === 0)
+      );
+      raw[row + 1 + x] = dark ? 0x0d : 0xff;
+    }
+  }
+  const crc32 = (buf) => {
+    let c = 0xffffffff;
+    for (let i = 0; i < buf.length; i++) {
+      c ^= buf[i];
+      for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+    }
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type, data) => {
+    const typeBuf = Buffer.from(type, 'ascii');
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length, 0);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0);
+    return Buffer.concat([len, typeBuf, data, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(size, 0);
+  ihdr.writeUInt32BE(size, 4);
+  ihdr[8] = 8; // 8-bit grayscale
+  const png = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', zlib.deflateSync(raw)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+  return `data:image/png;base64,${png.toString('base64')}`;
+}
+
+const SAMPLE_QR_DATA_URL = makeSampleQRDataURL();
+const SMOKE_CODE = '123456';
+const SMOKE_TICKET = 'smoke-ticket-1';
+const SMOKE_REVIEWER_TOKEN = 'smoke-reviewer-token';
+const SMOKE_SESSION_TOKEN = 'smoke-session-token';
+
 // ---------------------------------------------------------------------------
 // Stub of the internal services (auth / user / chat / notification / gateway).
 // The console proxies every browser call here, so the smoke test exercises
-// the real routes, the real two-token contract and the real JSON shapes.
+// the real routes, the real gate/sign-in flow and the real JSON shapes.
 // ---------------------------------------------------------------------------
 
+const STUB_TEAM = [
+  { id: 'rev-smoke-1', name: 'Smoke Reviewer', role: 'admin', access: 'active', app: 'registered', last_sign_in_at: '2026-10-30T08:00:00Z', created_at: '2026-01-05T10:00:00Z' },
+  { id: 'rev-waiting-1', name: 'نور حسن', role: 'support', access: 'unregistered', app: 'waiting', created_at: '2026-10-29T10:00:00Z', created_by: 'rev-smoke-1' },
+];
+
 const STUB_ROUTES = {
-  '/auth/reviewer/verify': { id: 'rev-smoke-1', name: 'Smoke Reviewer' },
+  '/auth/reviewer/verify': { id: 'rev-smoke-1', name: 'Smoke Reviewer', role: 'admin' },
   // The exact field names of ADMIN_API § 2 (GET /admin/overview).
   '/admin/overview': {
     pending_kyb_kye: 14,
@@ -91,15 +163,66 @@ const STUB_ROUTES = {
   },
   '/admin/notifications/sends': { sends: [], total: 0, page: 1, limit: 20 },
   '/admin/approvals': { approvals: [], total: 0, page: 1, limit: 20 },
-  '/admin/team': { team: [{ id: 'rev-smoke-1', name: 'Smoke Reviewer', role: 'admin', access: 'active', created_at: '2026-01-05T10:00:00Z' }], total: 1 },
+  '/admin/roles': { roles: [], permissions: [] },
+  '/admin/team': { team: STUB_TEAM, total: STUB_TEAM.length },
 };
 
+function readJSONBody(req) {
+  return new Promise((resolve) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); }
+      catch { resolve({}); }
+    });
+  });
+}
+
+function sendJSON(res, status, body) {
+  res.writeHead(status, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify(body));
+}
+
 function startStub() {
-  const server = http.createServer((req, res) => {
+  const server = http.createServer(async (req, res) => {
     const pathOnly = req.url.split('?')[0];
+    if (req.method === 'GET' && pathOnly === '/admin/login') {
+      return sendJSON(res, 200, { token_only: false });
+    }
+    if (req.method === 'POST' && pathOnly === '/admin/login/code') {
+      const body = await readJSONBody(req);
+      if (body.code === SMOKE_CODE) return sendJSON(res, 200, { ticket: SMOKE_TICKET, expires_in: 180 });
+      return sendJSON(res, 401, { error: 'wrong_code', code: 'wrong_code', attempts_left: 2 });
+    }
+    if (req.method === 'POST' && pathOnly === '/admin/login/token') {
+      const body = await readJSONBody(req);
+      if (body.ticket === SMOKE_TICKET && req.headers['x-reviewer-token'] === SMOKE_REVIEWER_TOKEN) {
+        return sendJSON(res, 200, { token: SMOKE_SESSION_TOKEN, expires_in: 43200 });
+      }
+      return sendJSON(res, 401, { error: 'wrong_token', code: 'wrong_token', attempts_left: 2 });
+    }
+    if (req.method === 'POST' && pathOnly === '/admin/logout') {
+      return sendJSON(res, 200, { status: 'ok' });
+    }
+    if (req.method === 'POST' && pathOnly === '/admin/team') {
+      const body = await readJSONBody(req);
+      return sendJSON(res, 201, {
+        member: {
+          id: body.id || 'sara',
+          name: body.name || 'سارة علي',
+          role: body.role || 'support',
+          access: 'unregistered',
+          app: 'waiting',
+          created_at: '2026-10-30T09:00:00Z',
+          created_by: 'rev-smoke-1',
+        },
+        token: 'smoke-new-member-token-9f8e7d6c5b4a',
+        app_key: 'JBSWY3DPEHPK3PXP',
+        app_qr: SAMPLE_QR_DATA_URL,
+      });
+    }
     const body = STUB_ROUTES[pathOnly];
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(body === undefined ? {} : body));
+    sendJSON(res, 200, body === undefined ? {} : body);
   });
   return new Promise((resolve) => {
     server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port }));
@@ -157,12 +280,23 @@ class CDP {
       return;
     }
     const list = this.handlers.get(msg.method);
-    if (list) for (const fn of list) fn(msg.params);
+    if (list) for (const fn of [...list]) fn(msg.params);
   }
 
   on(method, fn) {
     if (!this.handlers.has(method)) this.handlers.set(method, []);
     this.handlers.get(method).push(fn);
+  }
+
+  once(method) {
+    return new Promise((resolve) => {
+      const fn = (params) => {
+        const list = this.handlers.get(method);
+        if (list) this.handlers.set(method, list.filter((h) => h !== fn));
+        resolve(params);
+      };
+      this.on(method, fn);
+    });
   }
 
   send(method, params = {}, sessionId) {
@@ -269,6 +403,7 @@ async function main() {
   }
 
   const consolePort = 18090 + (process.pid % 500);
+  const baseURL = `http://localhost:${consolePort}`;
   const consoleProc = spawn(bin, [], {
     cwd: repoRoot,
     env: {
@@ -312,7 +447,9 @@ async function main() {
   const chrome = await launchChrome(profileDir);
 
   let cdp;
+  let loginPath = '';
   let arPath = '';
+  let teamRegPath = '';
   let enPath = '';
   try {
     const version = await fetchJSON(`http://127.0.0.1:${chrome.port}/json/version`);
@@ -323,6 +460,9 @@ async function main() {
     const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
 
     const consoleErrors = [];
+    // Narrow allow-list active only while checking that closed routes refuse.
+    let expectedRefusedURLs = new Set();
+
     cdp.on('Runtime.exceptionThrown', (params) => {
       consoleErrors.push(`exception: ${params.exceptionDetails?.exception?.description || params.exceptionDetails?.text}`);
     });
@@ -335,6 +475,7 @@ async function main() {
       const entry = params.entry;
       if (entry.level !== 'error') return;
       if (String(entry.url || '').endsWith('/favicon.ico')) return;
+      if (entry.source === 'network' && expectedRefusedURLs.has(String(entry.url || ''))) return;
       consoleErrors.push(`log: ${entry.text} ${entry.url || ''}`.trim());
     });
 
@@ -348,28 +489,68 @@ async function main() {
       mobile: false,
     }, sessionId);
 
-    // Sign in before the app boots: the token lives in sessionStorage and the
-    // language/theme in localStorage.
-    const initScript = `
-      sessionStorage.setItem('reviewer_token', 'smoke-reviewer-token');
-      sessionStorage.setItem('reviewer_last_activity', String(Date.now()));
-      localStorage.setItem('console_lang', 'ar');
-      localStorage.setItem('console_theme', 'light');
-    `;
-    await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: initScript }, sessionId);
+    await fsp.mkdir(screensDir, { recursive: true });
 
-    const loaded = new Promise((resolve) => cdp.on('Page.loadEventFired', resolve));
-    await cdp.send('Page.navigate', { url: `http://127.0.0.1:${consolePort}/` }, sessionId);
-    await loaded;
+    // --- 1. Stranger lands on "/" -> sign-in page, closed routes refused ---
+    // Use localhost (not 127.0.0.1) so Chrome accepts Secure __Host- cookies.
+    const loadLogin = cdp.once('Page.loadEventFired');
+    await cdp.send('Page.navigate', { url: `${baseURL}/` }, sessionId);
+    await loadLogin;
+    await sleep(400);
+
+    const beforeSignIn = await evaluate(cdp, sessionId, `(() => ({
+      codeVisible: !!document.getElementById('code-form') && !document.getElementById('code-form').hidden,
+      appAbsent: document.getElementById('app-view') === null,
+      lang: document.documentElement.getAttribute('lang'),
+      dir: document.documentElement.getAttribute('dir'),
+    }))()`);
+    check('a visitor without a cookie gets the sign-in page at "/"', beforeSignIn.codeVisible && beforeSignIn.appAbsent, JSON.stringify(beforeSignIn));
+
+    const loginShot = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }, sessionId);
+    loginPath = path.join(screensDir, 'login-ar.png');
+    await fsp.writeFile(loginPath, Buffer.from(loginShot.data, 'base64'));
+
+    expectedRefusedURLs = new Set([`${baseURL}/js/main.js`, `${baseURL}/api/me`]);
+    const refused = await evaluate(cdp, sessionId, `(async () => {
+      const mainRes = await fetch('/js/main.js');
+      const meRes = await fetch('/api/me');
+      return { main: mainRes.status, me: meRes.status };
+    })()`);
+    await sleep(100);
+    expectedRefusedURLs = new Set();
+    check('closed console assets and API routes are refused before sign-in', refused.main === 404 && refused.me === 401, JSON.stringify(refused));
+
+    // --- 2. Sign in through the real page (code -> token -> console) -------
+    await evaluate(cdp, sessionId, `(() => {
+      const code = document.getElementById('code');
+      code.value = ${JSON.stringify(SMOKE_CODE)};
+      document.getElementById('code-form').requestSubmit();
+      return true;
+    })()`);
+    await sleep(400);
+
+    const tokenStep = await evaluate(cdp, sessionId, `(() => ({
+      codeHidden: document.getElementById('code-form').hidden,
+      tokenVisible: !document.getElementById('token-form').hidden,
+    }))()`);
+    check('a valid code advances to the token step', tokenStep.codeHidden && tokenStep.tokenVisible, JSON.stringify(tokenStep));
+
+    const loadConsole = cdp.once('Page.loadEventFired');
+    await evaluate(cdp, sessionId, `(() => {
+      const tok = document.getElementById('token');
+      tok.value = ${JSON.stringify(SMOKE_REVIEWER_TOKEN)};
+      document.getElementById('token-form').requestSubmit();
+      return true;
+    })()`);
+    await loadConsole;
     await sleep(1200); // let the overview counters and the badges settle
 
-    // --- structural checks -------------------------------------------------
+    // --- 3. Structural checks in Arabic + light ----------------------------
     const shell = await evaluate(cdp, sessionId, `(() => {
       const app = document.getElementById('app-view');
-      const login = document.getElementById('login-view');
       return {
         appVisible: !!app && !app.hidden,
-        loginHidden: !!login && login.hidden,
+        oldLoginAbsent: document.getElementById('login-view') === null,
         navItems: document.querySelectorAll('#console-nav .nav-item').length,
         dir: document.documentElement.getAttribute('dir'),
         lang: document.documentElement.getAttribute('lang'),
@@ -381,7 +562,7 @@ async function main() {
       };
     })()`);
 
-    check('the app view is shown after the session bootstrap', shell.appVisible === true && shell.loginHidden === true);
+    check('the app view is shown after sign-in', shell.appVisible === true && shell.oldLoginAbsent === true, JSON.stringify(shell));
     check('the sidebar lists every page', shell.navItems === 14, `got ${shell.navItems}`);
     check('the default page is the overview', shell.overviewVisible === true);
     check('the overview renders its counters', shell.cards >= 9, `got ${shell.cards} cards`);
@@ -389,13 +570,42 @@ async function main() {
     check('the light theme is applied', shell.theme === 'light', String(shell.theme));
     check('the overview shows the stubbed figures', /14/.test(shell.overviewText), shell.overviewText.slice(0, 120));
 
-    // --- screenshots: Arabic, light ---------------------------------------
-    await fsp.mkdir(screensDir, { recursive: true });
-    const arShot = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true }, sessionId);
+    const arShot = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }, sessionId);
     arPath = path.join(screensDir, 'console-ar-light.png');
     await fsp.writeFile(arPath, Buffer.from(arShot.data, 'base64'));
 
-    // --- switch to English + dark -----------------------------------------
+    // --- 4. Team page & registration dialog screenshot (Arabic) ------------
+    const teamDialog = await evaluate(cdp, sessionId, `(async () => {
+      location.hash = '#/team';
+      await new Promise((r) => setTimeout(r, 400));
+      document.getElementById('team-add-btn').click();
+      document.getElementById('team-add-id').value = 'sara';
+      document.getElementById('team-add-name').value = 'سارة علي';
+      document.getElementById('team-add-dialog-reason').value = 'موظفة جديدة في الدعم';
+      document.querySelectorAll('#team-add-dialog menu button')[1].click();
+      await new Promise((r) => setTimeout(r, 400));
+      const dlg = document.getElementById('team-token-dialog');
+      const img = dlg?.querySelector('img');
+      return {
+        open: !!dlg && dlg.open,
+        hasQr: !!img && img.complete && img.naturalWidth > 0,
+        hasCodeInput: !!document.getElementById('team-token-code'),
+      };
+    })()`);
+    check('adding a team member opens the setup dialog with QR and code field', teamDialog.open && teamDialog.hasQr && teamDialog.hasCodeInput, JSON.stringify(teamDialog));
+
+    const teamShot = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }, sessionId);
+    teamRegPath = path.join(screensDir, 'team-register-ar.png');
+    await fsp.writeFile(teamRegPath, Buffer.from(teamShot.data, 'base64'));
+
+    await evaluate(cdp, sessionId, `(() => {
+      document.getElementById('team-token-done').click();
+      location.hash = '#/overview';
+      return true;
+    })()`);
+    await sleep(400);
+
+    // --- 5. Switch to English + dark ---------------------------------------
     await evaluate(cdp, sessionId, `(() => {
       document.getElementById('lang-toggle-btn').click();
       document.getElementById('theme-toggle-btn').click();
@@ -419,11 +629,11 @@ async function main() {
       switched.overviewText.slice(0, 120),
     );
 
-    const enShot = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true }, sessionId);
+    const enShot = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }, sessionId);
     enPath = path.join(screensDir, 'console-en-dark.png');
     await fsp.writeFile(enPath, Buffer.from(enShot.data, 'base64'));
 
-    // --- every page renders ------------------------------------------------
+    // --- 6. Every page renders ---------------------------------------------
     const routes = ['queue', 'accounts', 'jobs', 'reconciliation', 'subscriptions', 'services', 'tickets', 'payouts', 'audit', 'versions', 'notifications', 'team', 'approvals'];
     for (const route of routes) {
       const rendered = await evaluate(cdp, sessionId, `(async () => {
@@ -435,12 +645,38 @@ async function main() {
       check(`the ${route} page renders`, rendered.visible === true, JSON.stringify(rendered));
     }
 
-    // --- the API path was proxied -----------------------------------------
+    // --- 7. The API path was proxied ---------------------------------------
     const proxied = await evaluate(cdp, sessionId, `(async () => {
-      const res = await fetch('/api/overview', { headers: { 'X-Reviewer-Token': sessionStorage.getItem('reviewer_token') } });
+      const res = await fetch('/api/overview', { headers: { 'X-Reviewer-Token': sessionStorage.getItem('session') } });
       return { status: res.status, body: await res.json() };
     })()`);
     check('the console proxies the API to the internal services', proxied.status === 200 && proxied.body.pending_kyb_kye === 14, JSON.stringify(proxied).slice(0, 160));
+
+    // --- 8. Sign out closes the gate and returns to the sign-in page -------
+    const loadLogout = cdp.once('Page.loadEventFired');
+    await evaluate(cdp, sessionId, `(() => {
+      document.getElementById('logout-btn').click();
+      return true;
+    })()`);
+    await loadLogout;
+    await sleep(300);
+
+    const afterSignOut = await evaluate(cdp, sessionId, `(() => ({
+      pathname: location.pathname,
+      codeVisible: !!document.getElementById('code-form') && !document.getElementById('code-form').hidden,
+    }))()`);
+    check('signing out arrives at /login', afterSignOut.pathname === '/login' && afterSignOut.codeVisible, JSON.stringify(afterSignOut));
+
+    const loadRootAgain = cdp.once('Page.loadEventFired');
+    await cdp.send('Page.navigate', { url: `${baseURL}/` }, sessionId);
+    await loadRootAgain;
+    await sleep(300);
+
+    const rootAfterSignOut = await evaluate(cdp, sessionId, `(() => ({
+      codeVisible: !!document.getElementById('code-form') && !document.getElementById('code-form').hidden,
+      appAbsent: document.getElementById('app-view') === null,
+    }))()`);
+    check('"/" shows the sign-in page again after sign-out', rootAfterSignOut.codeVisible && rootAfterSignOut.appAbsent, JSON.stringify(rootAfterSignOut));
 
     check('no console error, exception or CSP violation was logged', consoleErrors.length === 0, consoleErrors.slice(0, 3).join(' | '));
   } finally {
@@ -454,7 +690,7 @@ async function main() {
   for (const note of notes) console.log(note);
   for (const failure of failures) console.log(failure);
   console.log(`\n${notes.length} checks passed, ${failures.length} failed`);
-  console.log(`screenshots: ${path.relative(repoRoot, arPath)}, ${path.relative(repoRoot, enPath)}`);
+  console.log(`screenshots: ${[loginPath, arPath, teamRegPath, enPath].filter(Boolean).map((p) => path.relative(repoRoot, p)).join(', ')}`);
   if (failures.length > 0) process.exitCode = 1;
 }
 

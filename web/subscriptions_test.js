@@ -7,7 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadApp, jsonResponse, hostileNodes } = require('./testdom.js');
 
-const TOKEN_KEY = 'reviewer_token';
+const TOKEN_KEY = 'session';
 const TOKEN = 'subs-token';
 
 const QUEUE_ITEM = {
@@ -39,7 +39,7 @@ const SUBSCRIPTION = {
 };
 
 function signedIn() {
-  return new Map([[TOKEN_KEY, TOKEN], ['reviewer_last_activity', String(Date.now())]]);
+  return new Map([[TOKEN_KEY, TOKEN], ['last_activity', String(Date.now())]]);
 }
 
 async function subsEnv({ queue = [QUEUE_ITEM], subscriptions = [SUBSCRIPTION] } = {}) {

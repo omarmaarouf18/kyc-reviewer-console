@@ -30,10 +30,12 @@ addTranslations('login', {
       hintOnly: 'اكتب التوكن بتاعك.',
       wrong: 'التوكن غلط، أو مش لنفس صاحب الكود.',
     },
-    left: { one: 'فاضلك محاولة واحدة.', two: 'فاضلك محاولتين.', few: 'فاضلك {n} محاولات.' },
+    left: { one: 'فاضلك محاولة واحدة.', two: 'فاضلك محاولتين.', few: 'فاضلك {n} محاولات.', many: 'فاضلك {n} محاولة.' },
     locked: { one: 'محاولات كتير غلط. جرّب تاني بعد دقيقة.', two: 'محاولات كتير غلط. جرّب تاني بعد دقيقتين.', few: 'محاولات كتير غلط. جرّب تاني بعد {n} دقايق.', many: 'محاولات كتير غلط. جرّب تاني بعد {n} دقيقة.' },
     timeUp: 'الوقت خلص. اكتب كود جديد.',
+    codeUsedUp: 'محاولات كتير غلط بالتوكن. ابدأ من الأول بكود جديد.',
     codeRequired: 'التطبيق مربوط بحسابك. ادخل بالكود الأول.',
+    appNotRegistered: 'تطبيق المصادقة بتاعك لسه ماتسجلش. ابعت الكود اللي ظاهر فيه للأدمن عشان يسجله.',
     expired: 'مدة التوكن بتاعك انتهت. اطلب توكن جديد من الأدمن.',
     stopped: 'دخولك متوقف. كلم الأدمن.',
     failed: 'مقدرناش نوصل للسيرفر. جرّب تاني.',
@@ -62,10 +64,12 @@ addTranslations('login', {
       hintOnly: 'Enter your token.',
       wrong: 'Wrong token, or it does not belong to the owner of the code.',
     },
-    left: { one: '1 try left.', two: '2 tries left.', few: '{n} tries left.' },
+    left: { one: '1 try left.', two: '2 tries left.', few: '{n} tries left.', many: '{n} tries left.' },
     locked: { one: 'Too many wrong tries. Try again in a minute.', two: 'Too many wrong tries. Try again in 2 minutes.', few: 'Too many wrong tries. Try again in {n} minutes.', many: 'Too many wrong tries. Try again in {n} minutes.' },
     timeUp: 'Time is up. Enter a new code.',
+    codeUsedUp: 'Too many wrong tokens. Start again with a new code.',
     codeRequired: 'Your account is linked to the app. Enter its code first.',
+    appNotRegistered: 'Your authenticator app is not registered yet. Send the code it shows to an admin, who registers it.',
     expired: 'Your token has expired. Ask an admin for a new one.',
     stopped: 'Your access was stopped. Talk to an admin.',
     failed: 'The server could not be reached. Try again.',
@@ -82,6 +86,13 @@ let ticking = null;
 let busy = false;
 
 const plural = (n) => (n <= 1 ? 'one' : n === 2 ? 'two' : n <= 10 ? 'few' : 'many');
+
+const INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u00AD\u061C\s]+/g;
+
+// clean strips invisible characters and white space from pasted input.
+export function clean(text) {
+  return String(text || '').replace(INVISIBLE, '');
+}
 
 // digits reads Arabic digits too: an Arabic keyboard types them.
 export function digits(text) {
@@ -176,9 +187,13 @@ export function refusal(body, wrong) {
     const n = Math.max(1, Math.ceil((body.retry_after || 60) / 60));
     return t(`login.locked.${plural(n)}`, { n });
   }
-  if (body.code === 'reviewer_token_expired') return t('login.expired');
-  if (body.code === 'reviewer_stopped') return t('login.stopped');
-  if (body.code !== 'wrong_code' && body.code !== 'wrong_token') return t('login.failed');
+  if (body.code === 'token_expired') return t('login.expired');
+  if (body.code === 'access_stopped') return t('login.stopped');
+  if (body.code === 'app_not_registered') return t('login.appNotRegistered');
+  if (body.code === 'code_expired') return t('login.timeUp');
+  if (body.code === 'code_used_up') return t('login.codeUsedUp');
+  if (body.code === 'code_required') return t('login.codeRequired');
+  if (body.code !== 'wrong_code' && body.code !== 'wrong_token' && body.code !== 'invalid_body') return t('login.failed');
   const n = body.attempts_left;
   return n > 0 ? `${wrong} ${t(`login.left.${plural(n)}`, { n })}` : wrong;
 }
@@ -200,7 +215,7 @@ async function step(button, field, run) {
 
 export function submitCode() {
   const raw = $('code').value;
-  const code = backup ? raw.trim() : digits(raw);
+  const code = backup ? clean(raw) : digits(raw);
   if (!code) return Promise.resolve();
   return step('code-submit', 'code', async () => {
     const { ok, body } = await post('/api/login/code', { code });
@@ -215,18 +230,19 @@ export function submitCode() {
 }
 
 export function submitToken(enter = () => location.replace('/')) {
-  const token = $('token').value.trim();
+  const token = clean($('token').value);
   if (!token) return Promise.resolve();
   return step('token-submit', 'token', async () => {
     const { ok, body } = await post('/api/login/token', { token });
     if (ok) {
       clearInterval(ticking);
-      sessionStorage.setItem('reviewer_token', body.token);
-      sessionStorage.setItem('reviewer_last_activity', String(Date.now()));
+      sessionStorage.setItem('session', body.token);
+      sessionStorage.setItem('last_activity', String(Date.now()));
       enter();
       return;
     }
     if (body.code === 'code_expired') showCode(t('login.timeUp'));
+    else if (body.code === 'code_used_up') showCode(t('login.codeUsedUp'));
     else if (body.code === 'code_required') showCode(t('login.codeRequired'));
     else {
       $('token').value = '';
@@ -237,6 +253,11 @@ export function submitToken(enter = () => location.replace('/')) {
 }
 
 export async function boot() {
+  clearInterval(ticking);
+  ticking = null;
+  backup = false;
+  deadline = 0;
+  busy = false;
   setLanguage(detectLanguage());
   applyTheme(getTheme());
   translate();

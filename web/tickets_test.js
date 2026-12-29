@@ -24,7 +24,7 @@ const STAFF = [
 async function signIn({ role = 'manager', answers = {} } = {}) {
   const posts = [];
   const env = await loadApp({
-    storage: new Map([['reviewer_token', 'tok'], ['reviewer_last_activity', String(Date.now())]]),
+    storage: new Map([['session', 'tok'], ['last_activity', String(Date.now())]]),
     fetch: async (url, options) => {
       if (options?.method === 'POST') posts.push({ url, body: JSON.parse(options.body) });
       const path = url.split('?')[0];

@@ -11,6 +11,7 @@ import { setFilters } from '../core/filters.js';
 import { addTranslations, t } from '../core/i18n.js';
 import { can } from '../core/roles.js';
 import * as router from '../core/router.js';
+import state from '../core/state.js';
 import { markUpdated } from '../core/ui/table.js';
 import * as jobs from './jobs.js';
 import * as payouts from './payouts.js';
@@ -250,6 +251,7 @@ export async function loadOverview() {
   }
 
   const { week, main: compared, side: shares } = await trendPanels(trends);
+  if (state.sessionEnded) return;
   const grid = document.getElementById('overview-grid');
   if (!grid) return;
   grid.textContent = '';

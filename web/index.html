@@ -39,20 +39,6 @@
     <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"></path></symbol>
   </svg>
 
-  <!-- Login: reviewer token only. Held in sessionStorage (dies with the tab);
-       the internal service token lives server-side and never reaches the browser
-       (ADR-0021). -->
-  <section id="login-view">
-    <form id="login-form">
-      <h1 data-i18n="login.title">كونسول الإدارة</h1>
-      <p class="muted" data-i18n="login.subtitle">للاستخدام الداخلي فقط</p>
-      <label for="token" data-i18n="login.token">رمز الدخول</label>
-      <input type="password" id="token" autocomplete="off" required />
-      <button type="submit" data-i18n="login.signIn">تسجيل الدخول</button>
-      <p id="login-error" class="error" hidden></p>
-    </form>
-  </section>
-
   <section id="app-view" hidden>
     <div class="shell">
       <aside id="sidebar" class="sidebar">
@@ -901,7 +887,8 @@
             <th data-slot="title" data-i18n="team.col.member">الموظف</th>
             <th data-slot="pair" data-i18n="team.col.role">المستوى</th>
             <th data-slot="status" data-i18n="team.col.access">الدخول</th>
-            <th data-slot="pair" data-i18n="team.col.expires">الرمز بينتهي</th>
+            <th data-slot="pair" data-i18n="team.col.expires">التوكن بينتهي</th>
+            <th data-slot="pair" data-i18n="team.col.lastSignIn">آخر دخول</th>
             <th data-slot="pair" data-i18n="team.col.added">اتضاف</th>
             <th data-slot="actions" data-i18n="team.col.action">إجراء</th>
           </tr>

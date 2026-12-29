@@ -130,7 +130,7 @@ func (p *ReviewerProxy) TeamRegister(w http.ResponseWriter, r *http.Request) {
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= http.StatusBadRequest {
-		relayAuthRefusal(w, resp, nil)
+		relayAuthRefusal(w, resp, false, nil)
 		return
 	}
 	relayResponse(w, resp, "/admin/team/{id}/register")

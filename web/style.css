@@ -267,30 +267,6 @@ html[data-theme="dark"] :is(input[type="checkbox"], input[type="radio"]) { accen
 
 label { font-weight: 500; }
 
-/* ---- Sign-in ---------------------------------------------------------------- */
-
-#login-view {
-  display: grid;
-  place-items: center;
-  min-height: 100vh;
-  padding: 1rem;
-  background: var(--nav-bg);
-}
-
-#login-form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-  width: min(24rem, 100%);
-  padding: 2rem;
-  border-top: 4px solid var(--gold);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-}
-#login-form h1 { font-size: 1.5rem; }
-#login-form label { margin-top: 1rem; }
-#login-form button { margin-top: 0.5rem; }
-
 /* ---- Frame ------------------------------------------------------------------ */
 
 .shell { display: flex; min-height: 100vh; }
@@ -911,7 +887,8 @@ dialog label.checkbox-label, .checkbox-label { display: flex; align-items: cente
 .job-history { display: grid; gap: 0.5rem; }
 .job-history-entry { display: flex; align-items: center; gap: 0.6rem; }
 
-/* A new console token, shown once: long, unbroken and easy to select. */
+/* A new console token, QR and app registration dialog. */
+#team-token-dialog { width: min(38rem, 94vw); }
 .token-box {
   display: block;
   padding: 0.75rem;
@@ -921,6 +898,53 @@ dialog label.checkbox-label, .checkbox-label { display: flex; align-items: cente
   overflow-wrap: anywhere;
   user-select: all;
 }
+.token-steps { display: grid; gap: 0.9rem; margin: 1rem 0 0; padding: 0; list-style: none; counter-reset: step; }
+.token-step {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+  counter-increment: step;
+}
+.token-step-head { display: flex; align-items: center; gap: 0.5rem; font-weight: 600; }
+.token-step-head::before {
+  content: counter(step);
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--gold);
+  color: var(--on-gold);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.token-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.token-row .token-box { flex: 1 1 12rem; background: var(--surface); }
+.token-qr-wrap { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 0.9rem; }
+.token-qr {
+  display: block;
+  width: 10.5rem;
+  height: 10.5rem;
+  padding: 0.5rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: #ffffff;
+}
+.token-key-wrap { display: grid; gap: 0.4rem; min-width: 0; }
+.token-code-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.token-code-input {
+  flex: 1 1 8rem;
+  max-width: 11rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-align: center;
+}
+.token-register-note { margin-top: 0.75rem; }
 
 /* ---- Version policy and announcements --------------------------------------------- */
 
@@ -1210,6 +1234,10 @@ dialog label.checkbox-label, .checkbox-label { display: flex; align-items: cente
   dialog[open] { animation: sheet-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
   dialog menu { position: sticky; bottom: 0; margin: 1rem -1rem 0; padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--border); }
   dialog menu button { flex: 1 1 auto; }
+  .token-qr-wrap { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .token-key-wrap { width: 100%; }
+  .token-row, .token-code-row { flex-direction: column; align-items: stretch; }
+  .token-code-input { max-width: none; }
 
   .composer { padding: 1rem; }
   .composer .page-actions button { flex: 1; }

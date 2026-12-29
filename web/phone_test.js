@@ -11,7 +11,7 @@ const SLOTS = ['title', 'status', 'when', 'pair', 'wide', 'more', 'actions', 'no
 
 async function signIn() {
   const env = await loadApp({
-    storage: new Map([['reviewer_token', 'tok'], ['reviewer_last_activity', String(Date.now())]]),
+    storage: new Map([['session', 'tok'], ['last_activity', String(Date.now())]]),
     fetch: async (url) => {
       if (url === '/api/me') return jsonResponse({ id: 'me', name: 'Omar', role: 'admin' });
       if (url.startsWith('/api/jobs')) return jsonResponse({ jobs: [{ id: 'job-1', customer_name: 'Mona', status: 'active' }], total: 1 });

@@ -12,7 +12,7 @@ const TEAM = [{ id: 'rev-1', name: 'Omar', role: 'admin' }, { id: 'rev-2', name:
 async function signIn(role = 'admin') {
   const calls = [];
   const env = await loadApp({
-    storage: new Map([['reviewer_token', 'tok'], ['reviewer_last_activity', String(Date.now())]]),
+    storage: new Map([['session', 'tok'], ['last_activity', String(Date.now())]]),
     fetch: async (url) => {
       calls.push(url);
       if (url === '/api/me') return jsonResponse({ id: 'rev-1', name: 'Omar', role });

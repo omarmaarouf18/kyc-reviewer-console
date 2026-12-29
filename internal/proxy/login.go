@@ -23,27 +23,36 @@ type authRefusal struct {
 	RetryAfter   *int   `json:"retry_after,omitempty"`
 }
 
-func parseAuthRefusal(resp *http.Response) (authRefusal, []byte) {
-	generic := []byte(`{"error":"upstream error"}`)
+func parseAuthRefusal(resp *http.Response) (authRefusal, bool) {
 	mediaType, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 	if mediaType != "application/json" {
-		return authRefusal{}, generic
+		return authRefusal{}, false
 	}
 	var e authRefusal
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxErrorBody)).Decode(&e); err != nil || e.Error == "" {
-		return authRefusal{}, generic
+		return authRefusal{}, false
 	}
-	b, err := json.Marshal(e)
-	if err != nil {
-		return authRefusal{}, generic
-	}
-	return e, b
+	return e, true
 }
 
-func relayAuthRefusal(w http.ResponseWriter, resp *http.Response, onRefusal func(authRefusal)) {
-	e, body := parseAuthRefusal(resp)
-	if onRefusal != nil {
+func relayAuthRefusal(w http.ResponseWriter, resp *http.Response, public bool, onRefusal func(authRefusal)) {
+	e, ok := parseAuthRefusal(resp)
+	if ok && public {
+		switch e.Code {
+		case "reviewer_token_expired":
+			e.Code = "token_expired"
+		case "reviewer_stopped":
+			e.Code = "access_stopped"
+		}
+	}
+	if ok && onRefusal != nil {
 		onRefusal(e)
+	}
+	body := []byte(`{"error":"upstream error"}`)
+	if ok {
+		if b, err := json.Marshal(e); err == nil {
+			body = b
+		}
 	}
 	if ra := resp.Header.Get("Retry-After"); ra != "" {
 		w.Header().Set("Retry-After", ra)
@@ -108,7 +117,7 @@ func (p *ReviewerProxy) Login(w http.ResponseWriter, r *http.Request) {
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= http.StatusBadRequest {
-		relayAuthRefusal(w, resp, nil)
+		relayAuthRefusal(w, resp, true, nil)
 		return
 	}
 	var out struct {
@@ -182,7 +191,7 @@ func (p *ReviewerProxy) LoginCode(w http.ResponseWriter, r *http.Request) {
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= http.StatusBadRequest {
-		relayAuthRefusal(w, resp, nil)
+		relayAuthRefusal(w, resp, true, nil)
 		return
 	}
 	var out struct {
@@ -262,7 +271,7 @@ func (p *ReviewerProxy) LoginToken(w http.ResponseWriter, r *http.Request) {
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= http.StatusBadRequest {
-		relayAuthRefusal(w, resp, func(e authRefusal) {
+		relayAuthRefusal(w, resp, true, func(e authRefusal) {
 			if e.Code == "code_used_up" || e.Code == "code_expired" {
 				p.gate.ClearTicket(w)
 			}
@@ -318,6 +327,7 @@ func (p *ReviewerProxy) Logout(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	upstreamFailed := false
 	if reviewerToken := r.Header.Get(reviewerTokenHeader); reviewerToken != "" {
 		const path = "/admin/logout"
 		// #nosec G704 //nolint:gosec -- scheme and host come exclusively from internal config
@@ -325,6 +335,7 @@ func (p *ReviewerProxy) Logout(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			// #nosec G706 //nolint:gosec -- path is a constant and err text is sanitized
 			log.Printf("[CONSOLE] failed to build upstream request for %s: %v", path, upstreamErrText(err))
+			upstreamFailed = true
 		} else {
 			req.Header.Set("X-Internal-Token", p.internalServiceToken)
 			req.Header.Set(reviewerTokenHeader, reviewerToken)
@@ -334,15 +345,29 @@ func (p *ReviewerProxy) Logout(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				// #nosec G706 //nolint:gosec -- path is a constant and err text is sanitized
 				log.Printf("[CONSOLE] upstream call to %s failed: %v", path, upstreamErrText(err))
+				upstreamFailed = true
 			} else {
 				_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxErrorBody))
 				_ = resp.Body.Close()
+				if resp.StatusCode >= http.StatusInternalServerError {
+					upstreamFailed = true
+				}
 			}
 		}
 	}
 
 	if !keepGate && p.gate != nil {
 		p.gate.Close(w)
+	}
+	if upstreamFailed {
+		writeJSON(w, http.StatusBadGateway, struct {
+			Error string `json:"error"`
+			Code  string `json:"code"`
+		}{
+			Error: "upstream unavailable",
+			Code:  "session_not_ended",
+		})
+		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }

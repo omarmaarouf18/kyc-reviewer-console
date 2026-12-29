@@ -63,7 +63,7 @@ func main() {
 	addr := ":" + cfg.Port
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           logRequests(newHandler(p, "web", cfg.InternalServiceToken)),
+		Handler:           logRequests(newHandler(p, "web")),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,

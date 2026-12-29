@@ -59,9 +59,7 @@ func newLoginTestProxy(t *testing.T, stub *loginStub) (*ReviewerProxy, *gate.Gat
 	srv := httptest.NewServer(http.HandlerFunc(stub.handler))
 	t.Cleanup(srv.Close)
 	p := New("internal-login-secret", srv.URL, srv.Client())
-	g := gate.New("internal-login-secret")
-	p.SetGate(g)
-	return p, g
+	return p, p.Gate()
 }
 
 func findCookie(cookies []*http.Cookie, name string) *http.Cookie {
@@ -458,6 +456,34 @@ func TestLoginToken_SuccessValidationRefusalsAndTicketClearing(t *testing.T) {
 			})
 		}
 	})
+
+	t.Run("sign-in routes remap reviewer codes so strangers do not see them", func(t *testing.T) {
+		for _, tc := range []struct {
+			upstream string
+			want     string
+		}{
+			{"reviewer_token_expired", "token_expired"},
+			{"reviewer_stopped", "access_stopped"},
+		} {
+			t.Run(tc.upstream, func(t *testing.T) {
+				stub := &loginStub{
+					status:      http.StatusUnauthorized,
+					contentType: "application/json",
+					respBody:    `{"error":"refused","code":"` + tc.upstream + `"}`,
+				}
+				p, _ := newLoginTestProxy(t, stub)
+
+				req := httptest.NewRequest(http.MethodPost, "/api/login/token", strings.NewReader(`{"token":"rev-tok"}`))
+				rec := httptest.NewRecorder()
+				p.LoginToken(rec, req)
+
+				want := `{"error":"refused","code":"` + tc.want + `"}`
+				if rec.Body.String() != want {
+					t.Errorf("LoginToken body = %s, want %s", rec.Body.String(), want)
+				}
+			})
+		}
+	})
 }
 
 func TestLogout_ClosesGateOrKeepsIt(t *testing.T) {
@@ -508,30 +534,80 @@ func TestLogout_ClosesGateOrKeepsIt(t *testing.T) {
 		}
 	})
 
-	t.Run("closes gate even when upstream fails or no token is sent", func(t *testing.T) {
+	t.Run("upstream error or 5xx still closes gate and answers 502 session_not_ended", func(t *testing.T) {
+		wantBody := `{"error":"upstream unavailable","code":"session_not_ended"}`
+
 		dead := httptest.NewServer(http.NotFoundHandler())
 		deadURL := dead.URL
 		dead.Close()
-		p := New("internal-login-secret", deadURL, nil)
+		pDead := New("internal-login-secret", deadURL, nil)
 
 		reqWithTok := httptest.NewRequest(http.MethodPost, "/api/logout", nil)
 		reqWithTok.Header.Set("X-Reviewer-Token", "session-tok-1")
 		rec1 := httptest.NewRecorder()
-		p.Logout(rec1, reqWithTok)
-		if rec1.Code != http.StatusOK || rec1.Body.String() != `{"status":"ok"}` {
-			t.Errorf("upstream down: got %d %s", rec1.Code, rec1.Body.String())
+		pDead.Logout(rec1, reqWithTok)
+		if rec1.Code != http.StatusBadGateway || rec1.Body.String() != wantBody {
+			t.Errorf("upstream down: got %d %s, want 502 %s", rec1.Code, rec1.Body.String(), wantBody)
 		}
 		if gateC := findCookie(rec1.Result().Cookies(), gate.GateCookie); gateC == nil || gateC.MaxAge != -1 {
 			t.Errorf("upstream down must still close gate, got %+v", gateC)
 		}
 
+		// Upstream 500/503 returns 502 and closes gate unless keep_gate is set.
+		for _, status := range []int{http.StatusInternalServerError, http.StatusServiceUnavailable} {
+			stub := &loginStub{status: status, contentType: "application/json", respBody: `{"error":"boom"}`}
+			p5xx, _ := newLoginTestProxy(t, stub)
+
+			req := httptest.NewRequest(http.MethodPost, "/api/logout", strings.NewReader(`{}`))
+			req.Header.Set("X-Reviewer-Token", "session-tok-1")
+			rec := httptest.NewRecorder()
+			p5xx.Logout(rec, req)
+			if rec.Code != http.StatusBadGateway || rec.Body.String() != wantBody {
+				t.Errorf("upstream %d: got %d %s, want 502 %s", status, rec.Code, rec.Body.String(), wantBody)
+			}
+			if gateC := findCookie(rec.Result().Cookies(), gate.GateCookie); gateC == nil || gateC.MaxAge != -1 {
+				t.Errorf("upstream %d must close gate, got %+v", status, gateC)
+			}
+
+			reqKeep := httptest.NewRequest(http.MethodPost, "/api/logout", strings.NewReader(`{"keep_gate":true}`))
+			reqKeep.Header.Set("X-Reviewer-Token", "session-tok-1")
+			recKeep := httptest.NewRecorder()
+			p5xx.Logout(recKeep, reqKeep)
+			if recKeep.Code != http.StatusBadGateway || recKeep.Body.String() != wantBody {
+				t.Errorf("upstream %d keep_gate: got %d %s", status, recKeep.Code, recKeep.Body.String())
+			}
+			if len(recKeep.Result().Cookies()) != 0 {
+				t.Errorf("upstream %d keep_gate must not touch cookies, got %v", status, recKeep.Result().Cookies())
+			}
+		}
+
+		// Without a token, no upstream call is made and the gate is closed with 200.
 		rec2 := httptest.NewRecorder()
-		p.Logout(rec2, httptest.NewRequest(http.MethodPost, "/api/logout", nil))
+		pDead.Logout(rec2, httptest.NewRequest(http.MethodPost, "/api/logout", nil))
 		if rec2.Code != http.StatusOK || rec2.Body.String() != `{"status":"ok"}` {
 			t.Errorf("no token: got %d %s", rec2.Code, rec2.Body.String())
 		}
 		if gateC := findCookie(rec2.Result().Cookies(), gate.GateCookie); gateC == nil || gateC.MaxAge != -1 {
 			t.Errorf("no token must still close gate, got %+v", gateC)
+		}
+	})
+
+	t.Run("upstream 4xx counts as session already ended and returns 200", func(t *testing.T) {
+		for _, status := range []int{http.StatusUnauthorized, http.StatusNotFound} {
+			stub := &loginStub{status: status, contentType: "application/json", respBody: `{"error":"unauthorized"}`}
+			p, _ := newLoginTestProxy(t, stub)
+
+			req := httptest.NewRequest(http.MethodPost, "/api/logout", strings.NewReader(`{}`))
+			req.Header.Set("X-Reviewer-Token", "already-dead-tok")
+			rec := httptest.NewRecorder()
+			p.Logout(rec, req)
+
+			if rec.Code != http.StatusOK || rec.Body.String() != `{"status":"ok"}` {
+				t.Errorf("upstream %d: got %d %s, want 200 ok", status, rec.Code, rec.Body.String())
+			}
+			if gateC := findCookie(rec.Result().Cookies(), gate.GateCookie); gateC == nil || gateC.MaxAge != -1 {
+				t.Errorf("upstream %d must close gate, got %+v", status, gateC)
+			}
 		}
 	})
 }
@@ -611,6 +687,27 @@ func TestTeamRegister_ForwardsOnlyCodeAndRelaysAuthRefusal(t *testing.T) {
 		}
 		if stub.calls != 0 {
 			t.Errorf("invalid register requests reached upstream %d times", stub.calls)
+		}
+	})
+
+	t.Run("authenticated register keeps reviewer refusal codes unchanged", func(t *testing.T) {
+		for _, code := range []string{"reviewer_token_expired", "reviewer_stopped"} {
+			stub := &loginStub{
+				status:      http.StatusUnauthorized,
+				contentType: "application/json",
+				respBody:    `{"error":"unauthorized","code":"` + code + `"}`,
+			}
+			p, _ := newLoginTestProxy(t, stub)
+			req := httptest.NewRequest(http.MethodPost, "/api/team/rana/register", strings.NewReader(`{"code":"123456"}`))
+			req.SetPathValue("id", "rana")
+			req.Header.Set("X-Reviewer-Token", "admin-tok")
+			rec := httptest.NewRecorder()
+			p.TeamRegister(rec, req)
+
+			want := `{"error":"unauthorized","code":"` + code + `"}`
+			if rec.Body.String() != want {
+				t.Errorf("TeamRegister body = %s, want %s", rec.Body.String(), want)
+			}
 		}
 	})
 }

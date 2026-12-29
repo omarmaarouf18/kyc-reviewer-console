@@ -6,7 +6,7 @@
 // on init via addTranslations(). Unknown keys degrade to a readable fallback
 // (the key's last segment) instead of rendering nothing.
 
-const STORAGE_KEY = 'console_lang';
+const STORAGE_KEY = 'lang';
 
 export const languages = { ar: 'العربية', en: 'English' };
 

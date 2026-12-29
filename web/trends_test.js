@@ -20,7 +20,7 @@ const TRENDS = {
 
 async function overview(trends, status = 200) {
   const env = await loadApp({
-    storage: new Map([['reviewer_token', 'tok'], ['reviewer_last_activity', String(Date.now())]]),
+    storage: new Map([['session', 'tok'], ['last_activity', String(Date.now())]]),
     fetch: async (url) => {
       if (url === '/api/overview/trends') return jsonResponse(trends, status);
       if (url === '/api/overview') return jsonResponse({ open_tickets: 2, jobs_today: {} });

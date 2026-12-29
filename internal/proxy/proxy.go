@@ -164,10 +164,9 @@ func NewWithAllServices(internalServiceToken, authServiceURL, userServiceURL, ch
 	}
 }
 
-// SetGate replaces the Gate used by sign-in and sign-out handlers so the
-// route middleware and the proxy share one instance.
-func (p *ReviewerProxy) SetGate(g *gate.Gate) {
-	p.gate = g
+// Gate returns the Gate used by sign-in and sign-out handlers.
+func (p *ReviewerProxy) Gate() *gate.Gate {
+	return p.gate
 }
 
 // forward relays method+path+body to a backend service with both tokens attached.

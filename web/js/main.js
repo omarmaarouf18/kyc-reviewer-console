@@ -10,7 +10,7 @@ import { el, icon } from './core/dom.js';
 import { setFilters } from './core/filters.js';
 import { formatDate } from './core/format.js';
 import * as theme from './core/theme.js';
-import { logout, markActivity, checkIdle, startIdleWatch, wireActivityListeners } from './core/session.js';
+import { leave, logout, checkIdle, startIdleWatch, wireActivityListeners } from './core/session.js';
 import { openDialog } from './core/ui/dialog.js';
 import { freeDocuments } from './core/documents.js';
 import { resetPeople } from './core/links.js';
@@ -66,7 +66,7 @@ const tabs = {
 // overview.
 const home = () => Object.keys(PAGE_NEEDS).find((page) => allowed(PAGE_NEEDS[page])) || 'overview';
 
-// Shell strings (nav, header, login area). Page modules add their own areas
+// Shell strings (nav, header). Page modules add their own areas
 // via addTranslations(); the fallback renders the key's last segment, so a
 // missing key can never vanish UI text.
 function addShellTranslations() {
@@ -123,10 +123,10 @@ function addShellTranslations() {
       language: 'اللغة: عربي أو English',
       theme: 'الوضع الفاتح أو الغامق',
       search: { kind: 'تدوّر في إيه', label: 'اسم أو إيميل أو معرف', labelJobs: 'معرف المهمة', labelTickets: 'رقم التذكرة أو معرف العميل أو المهمة', submit: 'بحث', accounts: 'الحسابات', jobs: 'المهام', tickets: 'التذاكر' },
-      tokenShort: 'رمزك بينتهي {date}',
+      tokenShort: 'التوكن بتاعك بينتهي {date}',
       signOut: 'تسجيل الخروج',
-      tokenExpiry: 'رمز الدخول بتاعك هينتهي يوم {date}. اطلب من الأدمن يجدده قبلها.',
-      tokenExpiryAdmin: 'رمز الدخول بتاعك هينتهي يوم {date}. جدده من صفحة فريق الكونسول.',
+      tokenExpiry: 'التوكن بتاعك هينتهي يوم {date}. اطلب من الأدمن يجدده قبلها.',
+      tokenExpiryAdmin: 'التوكن بتاعك هينتهي يوم {date}. جدده من السيرفر بأمر onboard-reviewer.',
       identityFail: '',
     },
     en: {
@@ -142,26 +142,8 @@ function addShellTranslations() {
       tokenShort: 'Your token expires {date}',
       signOut: 'Sign out',
       tokenExpiry: 'Your token expires on {date}. Ask an admin to renew it before then.',
-      tokenExpiryAdmin: 'Your token expires on {date}. Renew it on the Console team page.',
+      tokenExpiryAdmin: 'Your token expires on {date}. Renew it on the server with onboard-reviewer.',
       identityFail: '',
-    },
-  });
-  i18n.addTranslations('login', {
-    ar: {
-      title: 'كونسول الإدارة',
-      subtitle: 'للاستخدام الداخلي فقط',
-      token: 'رمز الدخول',
-      signIn: 'تسجيل الدخول',
-      invalidToken: 'رمز الدخول مش صحيح.',
-      signInFailed: 'فشل تسجيل الدخول: {error}',
-    },
-    en: {
-      title: 'Admin Console',
-      subtitle: 'Internal use only',
-      token: 'Sign-in token',
-      signIn: 'Sign in',
-      invalidToken: 'Invalid sign-in token.',
-      signInFailed: 'Sign-in failed: {error}',
     },
   });
 }
@@ -258,6 +240,7 @@ function wireTabs() {
   }
   for (const [route, tab] of Object.entries(tabs)) {
     router.register(route, (params) => {
+      if (state.sessionEnded) return;
       // A link or an old hash to a page the reviewer may not open.
       if (!allowed(PAGE_NEEDS[route]) && route !== home()) {
         router.navigate(home());
@@ -427,47 +410,10 @@ export function wireAll() {
     if (typeof page.wire === 'function') page.wire();
   }
   codBanner.wireCodBanner();
-  team.setOwnTokenRenewed(initReviewerIdentity);
   roles.setOnRolesChanged(team.loadTeam);
 
-  const loginForm = document.getElementById('login-form');
-  if (loginForm) loginForm.addEventListener('submit', (e) => onLoginSubmit(e));
-
   const logoutBtn = document.getElementById('logout-btn');
-  if (logoutBtn) logoutBtn.addEventListener('click', () => logout());
-}
-
-async function onLoginSubmit(e) {
-  e.preventDefault();
-  const tok = document.getElementById('token').value.trim();
-  if (!tok) return;
-
-  sessionStorage.setItem(tokenKey, tok);
-  document.getElementById('token').value = '';
-  try {
-    // Checks the token only: /api/queue would also sign every pending
-    // applicant's document URLs, and audit it as a view of the queue.
-    const res = await api('/api/me');
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    setReviewer(await res.json());
-    markActivity();
-    startIdleWatch();
-    document.getElementById('login-view').hidden = true;
-    document.getElementById('login-error').hidden = true;
-    document.getElementById('app-view').hidden = false;
-    // Default page after sign-in; the hash drives it (browser) or render()
-    // runs directly (tests / same hash).
-    router.navigate(home());
-    tickets.refreshBadgeCounts();
-    approvals.refreshApprovalsBadge();
-  } catch (err) {
-    sessionStorage.clear();
-    const el = document.getElementById('login-error');
-    el.textContent = err.message === 'unauthorized'
-      ? err.reason || i18n.t('login.invalidToken')
-      : i18n.t('login.signInFailed', { error: err.message });
-    el.hidden = false;
-  }
+  if (logoutBtn) logoutBtn.addEventListener('click', () => logout('', { keepGate: false, wait: true }));
 }
 
 // setReviewer records who is signed in and shows only what their staff level
@@ -494,22 +440,23 @@ export async function initReviewerIdentity() {
   } catch { /* a 401 has already signed out */ }
 }
 
-// bootstrapSession resumes an existing session on page load (bottom of the
-// old app.js): a stale idle timeout signs out on the spot.
+// bootstrapSession resumes an existing session on page load: without one it
+// leaves to /login, and a stale idle timeout signs out on the spot.
 export async function bootstrapSession() {
   const existingSessionToken = sessionStorage.getItem(tokenKey);
-  if (existingSessionToken && !checkIdle()) {
-    startIdleWatch();
-    document.getElementById('login-view').hidden = true;
-    document.getElementById('login-error').hidden = true;
-    document.getElementById('app-view').hidden = false;
-    // The first page depends on the reviewer's level.
-    await initReviewerIdentity();
-    if (!sessionStorage.getItem(tokenKey)) return;
-    router.render();
-    tickets.refreshBadgeCounts();
-    approvals.refreshApprovalsBadge();
+  if (!existingSessionToken) {
+    leave();
+    return;
   }
+  if (checkIdle()) return;
+  startIdleWatch();
+  // The first page depends on the reviewer's level.
+  await initReviewerIdentity();
+  if (!sessionStorage.getItem(tokenKey) || state.sessionEnded) return;
+  document.getElementById('app-view').hidden = false;
+  router.render();
+  tickets.refreshBadgeCounts();
+  approvals.refreshApprovalsBadge();
 }
 
 // boot runs everything for a real browser load: language + theme first so the

@@ -31,7 +31,7 @@ func apiRoutes(p *proxy.ReviewerProxy) []route {
 		{path: "/api/login", methods: get, handler: p.Login, public: true},
 		{path: "/api/login/code", methods: post, handler: p.LoginCode, public: true},
 		{path: "/api/login/token", methods: post, handler: p.LoginToken, public: true},
-		{path: "/api/logout", methods: post, handler: p.Logout},
+		{path: "/api/logout", methods: post, handler: p.Logout, public: true},
 		{path: "/api/overview", methods: get, handler: p.Overview},
 		{path: "/api/overview/trends", methods: get, handler: p.OverviewTrends},
 		{path: "/api/services", methods: get, handler: p.Services},
@@ -96,11 +96,11 @@ func apiRoutes(p *proxy.ReviewerProxy) []route {
 
 // newHandler builds the console's full HTTP surface: API routes, the static
 // UI, the sign-in gate, cross-origin protection, and security headers.
-func newHandler(p *proxy.ReviewerProxy, webDir, internalToken string) http.Handler {
-	g := gate.New(internalToken)
-	if p != nil {
-		p.SetGate(g)
+func newHandler(p *proxy.ReviewerProxy, webDir string) http.Handler {
+	if p == nil || p.Gate() == nil {
+		panic("server: proxy gate is nil")
 	}
+	g := p.Gate()
 	mux := http.NewServeMux()
 	mux.Handle("/healthz", allowMethods([]string{http.MethodGet, http.MethodHead}, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)

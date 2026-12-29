@@ -5,6 +5,7 @@ import { el } from '../dom.js';
 import { formatTime } from '../format.js';
 import { t } from '../i18n.js';
 import '../labels.js';
+import state from '../state.js';
 
 // createTableController binds a <table> tbody plus its pagination controls.
 //   rows:  any[...] (already fetched page of data)
@@ -18,6 +19,7 @@ export function tableController({ tbody, countText, pageInfo, prevBtn, nextBtn }
 
   // The rows of the last load stay until the new ones are here.
   function loadingRow(colCount, text) {
+    if (state.sessionEnded) return null;
     if (tbody.querySelector('td[data-slot]')) return null;
     clear();
     const tr = document.createElement('tr');
@@ -31,6 +33,7 @@ export function tableController({ tbody, countText, pageInfo, prevBtn, nextBtn }
   }
 
   function renderRows({ rows, colCount, emptyText, renderRow }) {
+    if (state.sessionEnded) return;
     clear();
     markUpdated(tbody);
     if (rows.length === 0) {

@@ -31,7 +31,7 @@ func testHandler(t *testing.T, upstream http.HandlerFunc) http.Handler {
 	// Every service (auth, user, chat, notification, gateway) points at the
 	// same stub so a route's upstream path can be asserted.
 	p := proxy.NewWithAllServices(testInternalToken, srv.URL, srv.URL, srv.URL, srv.URL, srv.URL, srv.Client())
-	return newHandler(p, "../../web", testInternalToken)
+	return newHandler(p, "../../web")
 }
 
 func serve(h http.Handler, method, target string) *httptest.ResponseRecorder {
@@ -542,6 +542,7 @@ func TestGate_PublicAllowListMatchesExpected(t *testing.T) {
 		"/api/login":       true,
 		"/api/login/code":  true,
 		"/api/login/token": true,
+		"/api/logout":      true,
 	}
 	gotPublicAPI := map[string]bool{}
 	for _, rt := range apiRoutes(nil) {
@@ -844,5 +845,118 @@ func TestCrossOriginProtection_RefusesCrossSiteLoginCode(t *testing.T) {
 	}
 	if rec.Header().Get("X-Content-Type-Options") != "nosniff" {
 		t.Errorf("cross-site refusal missing security headers")
+	}
+}
+
+func TestNewHandler_PanicsWithoutGate(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		p    *proxy.ReviewerProxy
+	}{
+		{"nil proxy", nil},
+		{"nil gate", proxy.New("", "http://example.com", nil)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("expected panic for %s", tc.name)
+				}
+			}()
+			newHandler(tc.p, "../../web")
+		})
+	}
+}
+
+func TestPublicFiles_NoSensitiveWords(t *testing.T) {
+	h := testHandler(t, func(http.ResponseWriter, *http.Request) {})
+	forbidden := []string{"console", "reviewer", "kyc", "waddify", "كونسول"}
+
+	checked := 0
+	for path := range publicFiles {
+		if strings.HasSuffix(path, ".woff2") {
+			continue
+		}
+		checked++
+		req := httptest.NewRequest(http.MethodGet, "http://example.com"+path, nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s without cookie = %d, want 200", path, rec.Code)
+		}
+		body := strings.ToLower(rec.Body.String())
+		for _, word := range forbidden {
+			if strings.Contains(body, word) {
+				t.Errorf("public file %s contains forbidden word %q", path, word)
+			}
+		}
+	}
+	if checked == 0 {
+		t.Fatal("expected at least one text file in publicFiles")
+	}
+}
+
+func TestLogout_TwoSessionsSecondEndsWithoutGateCookie(t *testing.T) {
+	var tokens []string
+	h := testHandler(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/admin/logout" {
+			tokens = append(tokens, r.Header.Get("X-Reviewer-Token"))
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":"ok"}`))
+	})
+
+	// Tab 1 signs out with the gate cookie: closes the gate and ends session-1.
+	req1 := httptest.NewRequest(http.MethodPost, "http://example.com/api/logout", strings.NewReader(`{}`))
+	req1.AddCookie(validGateCookie())
+	req1.Header.Set("X-Reviewer-Token", "session-1")
+	rec1 := httptest.NewRecorder()
+	h.ServeHTTP(rec1, req1)
+	if rec1.Code != http.StatusOK {
+		t.Fatalf("first logout = %d, want 200: %s", rec1.Code, rec1.Body.String())
+	}
+	var closedGate bool
+	for _, c := range rec1.Result().Cookies() {
+		if c.Name == gate.GateCookie && c.MaxAge == -1 {
+			closedGate = true
+		}
+	}
+	if !closedGate {
+		t.Fatalf("first logout did not close %s cookie", gate.GateCookie)
+	}
+
+	// Tab 2 signs out AFTER the gate cookie is gone: still reaches upstream with session-2.
+	req2 := httptest.NewRequest(http.MethodPost, "http://example.com/api/logout", strings.NewReader(`{"keep_gate":true}`))
+	req2.Header.Set("X-Reviewer-Token", "session-2")
+	rec2 := httptest.NewRecorder()
+	h.ServeHTTP(rec2, req2)
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("second logout without gate cookie = %d, want 200: %s", rec2.Code, rec2.Body.String())
+	}
+	if !slices.Equal(tokens, []string{"session-1", "session-2"}) {
+		t.Errorf("upstream logout tokens = %v, want [session-1 session-2]", tokens)
+	}
+
+	// Without X-Reviewer-Token, no upstream call is made.
+	reqNoTok := httptest.NewRequest(http.MethodPost, "http://example.com/api/logout", strings.NewReader(`{}`))
+	recNoTok := httptest.NewRecorder()
+	h.ServeHTTP(recNoTok, reqNoTok)
+	if recNoTok.Code != http.StatusOK {
+		t.Fatalf("logout without token = %d, want 200", recNoTok.Code)
+	}
+	if len(tokens) != 2 {
+		t.Errorf("logout without token called upstream: tokens = %v", tokens)
+	}
+
+	// Cross-site POST /api/logout is still refused.
+	reqCross := httptest.NewRequest(http.MethodPost, "http://example.com/api/logout", strings.NewReader(`{}`))
+	reqCross.Header.Set("X-Reviewer-Token", "session-3")
+	reqCross.Header.Set("Sec-Fetch-Site", "cross-site")
+	recCross := httptest.NewRecorder()
+	h.ServeHTTP(recCross, reqCross)
+	if recCross.Code != http.StatusForbidden {
+		t.Fatalf("cross-site logout = %d, want 403", recCross.Code)
+	}
+	if len(tokens) != 2 {
+		t.Errorf("cross-site logout reached upstream: tokens = %v", tokens)
 	}
 }

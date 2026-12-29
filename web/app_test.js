@@ -11,7 +11,7 @@ const TOKEN = 'test-token';
 
 // Token plus fresh activity = a live session for bootstrapSession() to keep.
 function signedInStorage(token = TOKEN) {
-  return new Map([[TOKEN_KEY, token], ['reviewer_last_activity', String(Date.now())]]);
+  return new Map([[TOKEN_KEY, token], ['last_activity', String(Date.now())]]);
 }
 
 test('api() calls logout and throws on HTTP 401', async () => {
@@ -27,8 +27,10 @@ test('api() calls logout and throws on HTTP 401', async () => {
     { message: 'unauthorized' }
   );
 
-  assert.equal(env.store.size, 0, 'token and every storage key cleared');
-  assert.match(env.doc.getElementById('login-error').textContent, /invalid token/i);
+  assert.equal(env.store.get(TOKEN_KEY), undefined, 'session token cleared');
+  assert.deepEqual([...env.store.keys()], ['login_message'], 'only login_message remains');
+  assert.match(env.store.get('login_message'), /invalid token/i);
+  assert.equal(env.location.replaced, '/login');
 });
 
 test('api() does NOT call logout on HTTP 503 Service Unavailable and returns response', async () => {
@@ -91,7 +93,9 @@ test('submitResolveTicket() catches 401 gracefully without unhandled promise rej
   // No unhandled rejection: the call resolves with the session signed out.
   await env.ctx.submitResolveTicket();
 
-  assert.equal(env.store.size, 0);
+  assert.equal(env.store.get(TOKEN_KEY), undefined);
+  assert.deepEqual([...env.store.keys()], ['login_message']);
+  assert.equal(env.location.replaced, '/login');
   const submitBtn = env.doc.getElementById('resolve-ticket-submit');
   assert.equal(submitBtn.disabled, false);
   assert.equal(submitBtn.textContent, 'Confirm Resolve');
@@ -129,4 +133,4 @@ test('sendTicketAttachment attaches X-Reviewer-Token and sends multipart FormDat
   assert.equal(res.status, 'success');
 });
 
-const TOKEN_KEY = 'reviewer_token';
+const TOKEN_KEY = 'session';

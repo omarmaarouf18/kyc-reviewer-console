@@ -3,7 +3,7 @@
 // style.css: :root carries the light values, html[data-theme="dark"] the dark
 // values (design system FE-DS / BRAND_IDENTITY: navy #0D1321, gold #FFC107).
 
-const STORAGE_KEY = 'console_theme';
+const STORAGE_KEY = 'theme';
 
 export const themes = ['light', 'dark'];
 

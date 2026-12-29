@@ -10,7 +10,7 @@ const { loadApp, jsonResponse } = require('./testdom.js');
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
 function signedIn() {
-  return new Map([['reviewer_token', 'tok'], ['reviewer_last_activity', String(Date.now())]]);
+  return new Map([['session', 'tok'], ['last_activity', String(Date.now())]]);
 }
 
 test('every page section sits inside <main>', () => {
@@ -22,17 +22,16 @@ test('every page section sits inside <main>', () => {
   for (const id of pages) assert.ok(main.includes(`<section id="${id}"`), `${id} is outside <main>`);
 });
 
-test('sign-in checks the token without loading applicant documents', async () => {
+test('session bootstrap checks /api/me without loading applicant documents', async () => {
   const calls = [];
   const env = await loadApp({
+    storage: signedIn(),
     fetch: async (url) => {
       calls.push(url);
       if (url === '/api/me') return jsonResponse({ id: 'rev-1', name: 'Sara' });
       return jsonResponse({});
     },
   });
-  env.doc.getElementById('token').value = 'tok';
-  env.doc.getElementById('login-form').dispatchEvent({ type: 'submit', preventDefault() {} });
   await flush();
   await flush();
   assert.equal(calls[0], '/api/me');
