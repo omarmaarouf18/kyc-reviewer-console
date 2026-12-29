@@ -42,7 +42,7 @@ addTranslations('ask', {
       'version.update': 'إجبار تحديث التطبيق',
       'team.add': 'إضافة أدمن',
       'team.role_change': 'ترقية موظف لأدمن',
-      'team.token_renew': 'رمز جديد لأدمن',
+      'team.token_renew': 'توكن جديد لأدمن',
     },
   },
   en: {

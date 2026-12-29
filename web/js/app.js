@@ -36,10 +36,10 @@ export * from './core/theme.js';
 export * from './core/roles.js';
 export * from './core/labels.js';
 export {
-  logout, markActivity, checkIdle,
+  leave, logout, markActivity, checkIdle,
   startIdleWatch, stopIdleWatch,
   wireActivityListeners, currentReviewer,
-  IDLE_TIMEOUT_MS, IDLE_CHECK_MS,
+  IDLE_TIMEOUT_MS, IDLE_CHECK_MS, LOGOUT_WAIT_MS,
 } from './core/session.js';
 export { default as state, resetSessionState } from './core/state.js';
 export * from './core/ui/table.js';

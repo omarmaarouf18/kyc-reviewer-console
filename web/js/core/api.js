@@ -16,22 +16,28 @@ addTranslations('api', {
   ar: {
     insufficientRole: 'الخطوة دي محتاجة صلاحية {role} أو أعلى.',
     notInRole: 'الخطوة دي مش في الرول بتاعك.',
-    sessionEnded: 'الجلسة انتهت أو الرمز مش صحيح.',
-    tokenExpired: 'مدة الرمز بتاعك انتهت. اطلب رمز جديد من الأدمن.',
+    sessionEnded: 'الجلسة انتهت أو التوكن مش صحيح.',
+    sessionOver: 'الجلسة انتهت. ادخل تاني.',
+    tokenExpired: 'مدة التوكن بتاعك انتهت. اطلب توكن جديد من الأدمن.',
     stopped: 'دخولك للكونسول متوقف. كلم الأدمن.',
+    codeRequired: 'التطبيق مربوط بحسابك. ادخل بالكود الأول.',
+    appNotRegistered: 'تطبيق المصادقة بتاعك لسه ماتسجلش. كلم الأدمن عشان يسجله.',
     role: { support: 'خدمة العملاء', manager: 'الإدارة', admin: 'الأدمن', custom: 'رول مخصص' },
   },
   en: {
     insufficientRole: 'This action needs the {role} level or higher.',
     notInRole: 'Your role does not include this action.',
     sessionEnded: 'Session expired or invalid token.',
+    sessionOver: 'Your session is over. Sign in again.',
     tokenExpired: 'Your token has expired. Ask an admin for a new one.',
     stopped: 'Your access to the console was stopped. Talk to an admin.',
+    codeRequired: 'Your account is linked to the app. Sign in with its code first.',
+    appNotRegistered: 'Your authenticator app is not registered yet. Ask an admin to register it.',
     role: { support: 'support', manager: 'manager', admin: 'admin', custom: 'custom role' },
   },
 });
 
-export const tokenKey = 'reviewer_token';
+export const tokenKey = 'session';
 
 export const WS_AUTH_PROTOCOL = 'kyc-console-auth';
 
@@ -39,20 +45,49 @@ export function authHeaders() {
   return { 'X-Reviewer-Token': sessionStorage.getItem(tokenKey) || '' };
 }
 
+function guardResponse(res, gen) {
+  return new Proxy(res, {
+    get(target, prop) {
+      const val = Reflect.get(target, prop, target);
+      if (prop === 'json' || prop === 'blob' || prop === 'text') {
+        return async (...args) => {
+          const out = await val.apply(target, args);
+          if (state.sessionEnded || state.sessionGen !== gen) throw new ApiError('unauthorized', target);
+          return out;
+        };
+      }
+      if (prop === 'clone') return () => guardResponse(val.call(target), gen);
+      return typeof val === 'function' ? val.bind(target) : val;
+    },
+  });
+}
+
 export async function api(path, options = {}) {
+  const gen = state.sessionGen;
   const res = await fetch(path, {
     ...options,
     headers: { ...options.headers, ...authHeaders() },
   });
+  // A response from a session that already ended must not touch the page or
+  // overwrite the first logout reason.
+  if (state.sessionGen !== gen) {
+    throw new ApiError('unauthorized', res);
+  }
   // Only genuine 401s force logout.
   if (res.status === 401) {
     // Imported lazily to avoid the api <-> session cycle at module init.
     const { logout } = await import('./session.js');
     const reason = await endedReason(res);
-    logout(reason || t('api.sessionEnded'));
+    if (state.sessionGen !== gen) {
+      throw new ApiError('unauthorized', res, reason);
+    }
+    logout(reason || t('api.sessionEnded'), { keepGate: true });
     throw new ApiError('unauthorized', res, reason);
   }
-  return res;
+  if (state.sessionEnded) {
+    throw new ApiError('unauthorized', res);
+  }
+  return guardResponse(res, gen);
 }
 
 // endedReason names why a token that once worked no longer does, or ''.
@@ -61,6 +96,9 @@ async function endedReason(res) {
     const { code } = await res.json();
     if (code === 'reviewer_token_expired') return t('api.tokenExpired');
     if (code === 'reviewer_stopped') return t('api.stopped');
+    if (code === 'session_ended') return t('api.sessionOver');
+    if (code === 'code_required') return t('api.codeRequired');
+    if (code === 'app_not_registered') return t('api.appNotRegistered');
   } catch { /* not JSON */ }
   return '';
 }

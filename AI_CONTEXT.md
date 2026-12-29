@@ -18,19 +18,30 @@ CONSOLE-V2. The README's Features section describes every page.
 - **Stack**: Go 1.26 (stdlib-only server) + vanilla HTML/JS/CSS UI.
 - **Deployment**: inside the internal network (same compose network as the
   services). Holds `INTERNAL_SERVICE_TOKEN`; fails fast without it.
-- **Auth**: pass-through proxy — browser sends `X-Reviewer-Token` only; the
-  console injects the internal token server-side. Downstream services (`auth-service`,
-  `user-service`, `chat-service`, `notification-service`, `api-gateway`) verify
-  reviewer tokens via `GET /auth/reviewer/verify`.
-  Staff levels support, manager and admin, enforced by the services
-  (saas-core ADR-0033); no self-service reviewer onboarding.
+- **Auth**: two-step sign-in on a standalone public page (`web/login.html`):
+  first an authenticator app code or backup code (`POST /api/login/code`,
+  ticket stored in an HttpOnly `__Host-ticket` cookie), then the member's
+  token (`POST /api/login/token`, which returns a session token and sets the
+  signed `__Host-gate` and `__Host-device` cookies). Without a valid gate
+  cookie, visitors see only `web/login.html` and its public assets; closed
+  console assets return 404 and closed `/api/*` routes return 401. Once signed
+  in, the browser holds the session token in `sessionStorage.session` and sends
+  it in `X-Reviewer-Token`; the console injects `X-Internal-Token` server-side.
+  Downstream services (`auth-service`, `user-service`, `chat-service`,
+  `notification-service`, `api-gateway`) verify sessions via
+  `GET /auth/reviewer/verify`. Staff levels support, manager and admin,
+  enforced by the services (saas-core ADR-0033); admins are created and
+  renewed only on the server (`onboard-reviewer`).
 
 ## What Exists Today
 
 - `internal/config` — env config (`INTERNAL_SERVICE_TOKEN`, `AUTH_SERVICE_URL`,
   `USER_SERVICE_URL`, `CHAT_SERVICE_URL`, `NOTIFICATION_SERVICE_URL`,
   `GATEWAY_INTERNAL_URL`, `PORT`) with empty-secret fail-fast guard.
+- `internal/gate` — HMAC-signed cookies (`__Host-gate`, `__Host-device`) and
+  ticket cookie (`__Host-ticket`) gating access to console assets and API routes.
 - `internal/proxy` — proxy handlers, one group per page:
+  0. Sign-in & Sign-out (`GET /api/login`, `POST /api/login/code`, `POST /api/login/token`, `POST /api/logout` in `internal/proxy/login.go`), plus `Gate()` shared with the route middleware.
   1. KYC Queue & Review (`/api/queue`, `/api/review`, `/api/documents/view`)
   2. Accounts Directory & Suspensions (`/api/accounts`, `/api/accounts/suspend`, `/api/accounts/reactivate`)
   3. Disputes & Escrow Reconciliation (`/api/reconciliation/queue`, `/api/reconciliation/resolve`)
@@ -41,18 +52,59 @@ CONSOLE-V2. The README's Features section describes every page.
   8. App Version Policy (`/api/version`): proxying to the `api-gateway` over `GATEWAY_INTERNAL_URL` (`GET|PUT /admin/version`); the reason is validated locally (1-1000 chars) and the policy fields are forwarded untouched. The gateway only answers on the internal network and only with the internal-CA client certificate.
   9. Admin Announcements (`/api/notifications/send`, `/api/notifications/sends`, `/api/notifications/sends/{id}`): proxying to `notification-service` (`/admin/notifications/send`, `/admin/notifications/sends`, `/admin/notifications/sends/{id}`). The reason, the bilingual title/body, the deep link and the audience selection are validated locally (the service's own contract); the service owns the audience lookup, the fan-out, the idempotency replay and the 5-sends-per-hour rate limit.
   10. Overview (`/api/overview`), Jobs (`/api/jobs`, `/api/jobs/{id}` and its cancel, reveal-phones and complete-stuck-cod actions) and Services (`/api/services` and its hide, unhide and photo/remove actions).
-  11. Console Team (`/api/team`, `internal/proxy/team.go`), Approval Requests (`/api/approvals`, `internal/proxy/approvals.go`), the staff list (`/api/staff`) and the signed-in reviewer (`/api/me`). The full route list is `apiRoutes` in `cmd/server/routes.go`.
+  11. Console Team (`/api/team`, `/api/team/{id}/register`, `internal/proxy/team.go`), Approval Requests (`/api/approvals`, `internal/proxy/approvals.go`), the staff list (`/api/staff`) and the signed-in reviewer (`/api/me`). The full route list is `apiRoutes` in `cmd/server/routes.go`.
   All destructive and override operations enforce local input validation (mandatory reasons, 1–1000 characters) before forwarding to upstream services.
-- `cmd/server` — HTTP server with timeouts, CR/LF-sanitized logging, static UI serving with revalidation (`Cache-Control: no-cache`), and route registration for all `/api/*` endpoints (`Cache-Control: no-store`).
-- `web/` — vanilla UI as native ES modules under `web/js/` (`web/index.html` wiring `web/js/boot.js`; `web/js/core/` incl. `theme.js` (light/dark, `console_theme`) and `i18n.js` (Arabic default/RTL, English, `console_lang`; header toggles); bundled IBM Plex Sans Arabic woff2 in `web/fonts/`; `web/style.css` is token-based (navy #0D1321, gold #FFC107; light/dark via `html[data-theme]`); no build step; `web/js/pages/overview.js` renders `GET /api/overview` counters, the landing page of the console; `web/js/pages/kyc.js` is the queue list + review side panel with keyboard shortcuts (arrows/j/k, Enter, a, r, Esc, ?); `web/js/pages/accounts.js` is the accounts list, `account.js` and `service.js` the page of one account and one service (built on `core/ui/profile.js`), and `roles.js` the custom roles of the team page; `web/js/pages/jobs.js` is the jobs search + detail dialog with cancel / complete-stuck-COD (`/api/jobs/{id}`); `web/js/pages/services.js` is the marketplace moderation list with hide / unhide / photo-removal actions; `web/js/pages/subscriptions.js` is queue-first (upgrade queue default, all subscriptions second view; activation posts `{tenant_id, subscription_id, duration_days}`); `web/js/pages/disputes.js`, `tickets.js` and `payouts.js` share the console UI kit (core/ui/table.js, core/ui/dialog.js, core/ui/toast.js) with AR/EN strings; `web/js/core/cod-banner.js` renders the shell-level stuck-COD banner (overview `stuck_cod_jobs`); `web/js/pages/audit.js` is the merged audit viewer (filters by actor/action/target/date plus the per-source status strip); `web/js/pages/versions.js` shows the app version policy card and its update dialog (`PUT /api/version`, mandatory reason); `web/js/pages/notifications.js` is the announcement composer (audience/title/body/deep link/reason, dry run, test user, confirmed audience size, idempotency key) plus the send history and its detail dialog; `core/i18n.js` flattens nested translation groups into dotted keys) with tab-scoped session auth, search toolbars, status filters, pagination controls, dynamic badge counters, and action dialog modals.
+- `cmd/server` — HTTP server with timeouts, CR/LF-sanitized logging, sign-in gate middleware (`gateMiddleware`), static UI serving (`/` and `/login` with `Cache-Control: no-store`; other assets in `staticFiles` with `Cache-Control: no-cache` and startup SHA-256 ETags), and route registration for all `/api/*` endpoints (`Cache-Control: no-store`). Only `publicFiles` (`/`, `/login`, `/login.css`, `/js/login.js`, `/js/login-boot.js`, `/js/core/i18n.js`, `/js/core/theme.js`, and bundled woff2 fonts), the three `/api/login*` endpoints, and `POST /api/logout` are reachable without a valid gate cookie.
+- `web/` — vanilla UI as native ES modules under `web/js/`: a standalone sign-in page (`web/login.html`, `web/login.css`, `web/js/login-boot.js`, `web/js/login.js`) and the gated console (`web/index.html` wiring `web/js/boot.js`; `web/js/core/` incl. `theme.js` (light/dark, `theme` in `localStorage`) and `i18n.js` (Arabic default/RTL, English, `lang` in `localStorage`); bundled IBM Plex Sans Arabic woff2 in `web/fonts/`; `web/style.css` is token-based (navy #0D1321, gold #FFC107; light/dark via `html[data-theme]`); no build step; `web/js/pages/overview.js` renders `GET /api/overview` counters, the landing page of the console; `web/js/pages/kyc.js` is the queue list + review side panel with keyboard shortcuts (arrows/j/k, Enter, a, r, Esc, ?); `web/js/pages/accounts.js` is the accounts list, `account.js` and `service.js` the page of one account and one service (built on `core/ui/profile.js`), and `roles.js` the custom roles of the team page; `web/js/pages/team.js` manages team members, authenticator app registration (`POST /api/team/{id}/register`), QR/manual key setup dialog, app state and last sign-in; `web/js/pages/jobs.js` is the jobs search + detail dialog with cancel / complete-stuck-COD (`/api/jobs/{id}`); `web/js/pages/services.js` is the marketplace moderation list with hide / unhide / photo-removal actions; `web/js/pages/subscriptions.js` is queue-first (upgrade queue default, all subscriptions second view; activation posts `{tenant_id, subscription_id, duration_days}`); `web/js/pages/disputes.js`, `tickets.js` and `payouts.js` share the console UI kit (core/ui/table.js, core/ui/dialog.js, core/ui/toast.js) with AR/EN strings; `web/js/core/cod-banner.js` renders the shell-level stuck-COD banner (overview `stuck_cod_jobs`); `web/js/pages/audit.js` is the merged audit viewer (filters by actor/action/target/date plus the per-source status strip); `web/js/pages/versions.js` shows the app version policy card and its update dialog (`PUT /api/version`, mandatory reason); `web/js/pages/notifications.js` is the announcement composer (audience/title/body/deep link/reason, dry run, test user, confirmed audience size, idempotency key) plus the send history and its detail dialog; `core/i18n.js` flattens nested translation groups into dotted keys) with tab-scoped session storage (`session`, `last_activity`), search toolbars, status filters, pagination controls, dynamic badge counters, and action dialog modals.
 - CI: `.github/workflows/ci.yml` (gofmt, build, vet, test, web tests, gosec);
   `.github/workflows/contract-sync.yml` responding to saas-core's `reviewer-api-contract` repository_dispatch.
-- `scripts/smoke.mjs` — dependency-free browser smoke test (real Go binary + stub upstream + headless Chrome over CDP): 24 checks, writes `docs/screens/console-ar-light.png` and `docs/screens/console-en-dark.png`.
+- `scripts/smoke.mjs` — dependency-free browser smoke test (real Go binary + stub upstream + headless Chrome over CDP on `http://localhost`): verifies the gate before sign-in, signs in through `web/login.html`, renders every page, checks the Team setup dialog, signs out and verifies `/` returns to the sign-in page; writes `docs/screens/login-ar.png`, `docs/screens/console-ar-light.png`, `docs/screens/team-register-ar.png`, and `docs/screens/console-en-dark.png`.
 - `docs/worklog/` — one file per task: `CONSOLE-SEC.md` (the hardening pass), `CONSOLE-V2.md` (the rebuild), `CONSOLE-CACHE.md` (static revalidation and strong ETags), `CONSOLE-LEVELS.md` (staff levels), `CONSOLE-TEAM.md`, `CONSOLE-APPROVALS.md` and `CONSOLE-ARABIC.md`.
 
 ## Recent Changes
 
 Each entry describes the console as it was when the change was made.
+
+### CONSOLE-TOTP: browser sign-in page, gated console session and Team app registration
+
+- **Server clean-up**: `Gate` is built once in `proxy.NewWithAllServices` and
+  exposed via `p.Gate()`; `SetGate` and the third parameter of `newHandler`
+  were removed (`newHandler` panics if `p.Gate()` is nil). On the public
+  sign-in routes, `relayAuthRefusal` remaps `reviewer_token_expired` →
+  `token_expired` and `reviewer_stopped` → `access_stopped` so strangers see
+  no internal names (`TestPublicFiles_NoSensitiveWords` enforces this across
+  every public text file).
+- **Storage keys**: renamed `localStorage` `console_lang` → `lang`,
+  `console_theme` → `theme`; `sessionStorage` `reviewer_token` → `session`,
+  `reviewer_last_activity` → `last_activity`.
+- **Sign-in page & console session**: removed `#login-view` from `index.html`,
+  `onLoginSubmit` from `main.js`, and sign-in CSS from `style.css`. Added
+  `code_used_up` and `app_not_registered` handling in `web/js/login.js` and
+  full unit tests in `web/login_test.js` (`loadLogin` in `web/testdom.js`).
+  `session.js` now leaves via `leave(reason)` (`sessionStorage.login_message`
+  + `location.replace('/login')`); every exit calls `POST /api/logout` (a public
+  route taking the session from `X-Reviewer-Token` or the JSON body's `token`
+  field, returning `502 session_not_ended` on any upstream error or non-2xx
+  status) with `keepalive: true`: Sign out clears the screen at once, sends
+  `{}`, and waits up to 3s (leaving a warning in `login_message` if not
+  confirmed); idle timeout and 401 send `{"keep_gate":true}` without waiting,
+  and concurrent 401s trigger a single `/api/logout` and redirect keeping the
+  first reason. `core/api.js` maps `session_ended`, `code_required`, and
+  `app_not_registered`. `login.js` clears and logs out any leftover `session`
+  on boot, strips invisible/whitespace characters from pasted tokens and backup
+  codes, and treats `invalid_body` as wrong input.
+- **Team page**: added authenticator app registration (`POST /api/team/{id}/register`).
+  Adding or renewing opens a numbered three-step dialog showing the token, PNG
+  QR (`data:image/png;base64,` only), grouped manual key (copied without
+  spaces), and 6-digit code input (Arabic/Persian digits accepted). Waiting
+  rows have a `Register` button; the table shows app state under the access
+  badge (including `unregistered`), last sign-in time, and no renew/restore/register
+  actions on any admin row (including one's own). `shell.tokenExpiryAdmin`
+  points admins to `onboard-reviewer` on the server.
+- **Smoke test**: `scripts/smoke.mjs` now runs on `http://localhost`, signs in
+  through `web/login.html`, checks closed assets/API before sign-in, captures
+  `login-ar.png` and `team-register-ar.png`, and verifies sign-out closes the
+  gate.
 
 ### CONSOLE-FIX-1: misplaced pages and wrong actions
 

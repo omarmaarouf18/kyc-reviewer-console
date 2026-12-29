@@ -17,7 +17,7 @@ const request = (over) => ({
 async function signIn(role, { approvals = [], answers = {} } = {}) {
   const calls = [];
   const env = await loadApp({
-    storage: new Map([['reviewer_token', 'tok'], ['reviewer_last_activity', String(Date.now())]]),
+    storage: new Map([['session', 'tok'], ['last_activity', String(Date.now())]]),
     fetch: async (url, options) => {
       const method = options?.method || 'GET';
       calls.push({ url, method, body: options?.body ? JSON.parse(options.body) : null });

@@ -65,7 +65,7 @@ addTranslations('label', {
       'team.add': 'إضافة موظف',
       'team.role_change': 'تغيير مستوى موظف',
       'team.stop': 'إيقاف موظف',
-      'team.token_renew': 'تجديد رمز موظف',
+      'team.token_renew': 'تجديد توكن موظف',
       'approval.request': 'طلب موافقة',
       'approval.approve': 'الموافقة على طلب',
       'approval.reject': 'رفض طلب',

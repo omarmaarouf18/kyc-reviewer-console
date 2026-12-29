@@ -74,19 +74,16 @@ test('theme toggle flips the design-token palette on html[data-theme]', async ()
   assert.equal(env.doc.getElementById('theme-toggle-btn').getAttribute('aria-pressed'), 'false');
 });
 
-test('invalid reviewer token message is localized', async () => {
+test('invalid session message is localized and saved for /login', async () => {
+  const { _resetLanguage } = await import('./js/core/i18n.js');
+  _resetLanguage('ar');
   const env = await loadApp({
+    storage: new Map([['session', 'bad-token'], ['last_activity', String(Date.now())]]),
     fetch: async () => ({ status: 401, ok: false, json: async () => ({ error: 'unauthorized' }) }),
   });
-  env.ctx._resetLanguage('ar');
-  await env.main.initShell();
-  env.doc.getElementById('token').value = 'bad-token';
-  env.doc.getElementById('login-form').dispatchEvent({ type: 'submit', preventDefault() {} });
-  await new Promise((resolve) => setImmediate(resolve));
 
-  const errEl = env.doc.getElementById('login-error');
-  assert.equal(errEl.hidden, false);
-  assert.equal(errEl.textContent, 'رمز الدخول مش صحيح.');
+  assert.equal(env.location.replaced, '/login');
+  assert.equal(env.store.get('login_message'), 'الجلسة انتهت أو التوكن مش صحيح.');
 });
 
 test('every text of the page exists in both languages', async () => {
@@ -96,10 +93,10 @@ test('every text of the page exists in both languages', async () => {
   const keys = new Set([...html.matchAll(/data-i18n(?:-placeholder|-title|-label)?="([^"]+)"/g)].map((m) => m[1]));
   const js = path.join(__dirname, 'js');
   for (const file of fs.readdirSync(js, { recursive: true })) {
-    if (!file.endsWith('.js')) continue;
+    if (!file.endsWith('.js') || file === 'login.js') continue; // a page of its own
     for (const m of fs.readFileSync(path.join(js, file), 'utf8').matchAll(/\b(?:t|detail|askText|panel|row|fact)\('([A-Za-z0-9_]+\.[A-Za-z0-9_.]+)'/g)) keys.add(m[1]);
   }
-  keys.delete('nav.overview'); // also written as an example in i18n.js
+  keys.delete('section.title'); // only written as an example in i18n.js
   assert.deepEqual([...keys].filter((k) => !env.ctx.hasText(k)), []);
 });
 

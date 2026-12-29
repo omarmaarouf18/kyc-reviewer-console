@@ -1,0 +1,117 @@
+/* The sign-in page. It is served before anyone has signed in, so it stands on
+   its own without loading the main stylesheet. Colours match its tokens. */
+
+:root {
+  --page: #0d1321;
+  --card: #ffffff;
+  --text: #0d1321;
+  --muted: #646c7e;
+  --border: #c5cad6;
+  --gold: #ffc107;
+  --gold-hover: #f0b400;
+  --danger: #b01c1c;
+  --link: #1d4ed8;
+  --focus: #1d4ed8;
+}
+html[data-theme="dark"] {
+  --card: #161d2e;
+  --text: #f3f4f8;
+  --muted: #9aa3b8;
+  --border: #46516e;
+  --gold-hover: #ffd54f;
+  --danger: #ffa8a8;
+  --link: #8fb1ff;
+  --focus: #ffc107;
+  color-scheme: dark;
+}
+
+@font-face { font-family: "IBM Plex Sans Arabic"; font-weight: 400; font-display: swap; src: url("/fonts/IBMPlexSansArabic-Regular.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans Arabic"; font-weight: 500; font-display: swap; src: url("/fonts/IBMPlexSansArabic-Medium.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans Arabic"; font-weight: 600; font-display: swap; src: url("/fonts/IBMPlexSansArabic-SemiBold.woff2") format("woff2"); }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--page);
+  color: var(--text);
+  font-family: "IBM Plex Sans Arabic", system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+main { display: grid; place-items: center; min-height: 100dvh; padding: 4rem 1rem; }
+
+.card {
+  display: flex;
+  flex-direction: column;
+  width: min(25rem, 100%);
+  padding: 2rem;
+  border-top: 4px solid var(--gold);
+  border-radius: 6px;
+  background: var(--card);
+}
+
+h1, p { margin: 0; }
+h1 { font-size: 1.5rem; font-weight: 600; line-height: 1.35; }
+.hint { margin-top: 0.4rem; color: var(--muted); }
+label { margin-top: 1.5rem; font-weight: 500; }
+
+input {
+  width: 100%;
+  min-height: 3rem;
+  margin-top: 0.4rem;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+}
+#code {
+  min-height: 4rem;
+  font-size: 2rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.3em;
+  /* The space after the last digit would push the code off centre. */
+  padding-inline: calc(0.8rem + 0.3em) 0.8rem;
+  text-align: center;
+}
+#code.is-backup { padding-inline: 0.4rem; font-size: clamp(0.9375rem, 4.6vw, 1.125rem); letter-spacing: 0; }
+input[aria-invalid="true"] { border-color: var(--danger); }
+
+.error { margin-top: 0.6rem; color: var(--danger); }
+
+button {
+  min-height: 3rem;
+  margin-top: 1.25rem;
+  padding: 0.4rem 1rem;
+  border: 0;
+  border-radius: 6px;
+  background: var(--gold);
+  color: #0d1321;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+button:hover { background: var(--gold-hover); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.links { display: flex; flex-direction: column; align-items: flex-start; margin-top: 1rem; }
+button.plain {
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: var(--link);
+  font-weight: 500;
+  text-align: start;
+}
+button.plain:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+#lang-btn { position: absolute; inset-block-start: 1rem; inset-inline-end: 1rem; min-width: 2.75rem; color: #b9c0d0; text-align: center; }
+#lang-btn:focus-visible { outline-color: var(--gold); }

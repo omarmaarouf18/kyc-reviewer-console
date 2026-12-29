@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
@@ -62,6 +63,77 @@ func (p *ReviewerProxy) TeamStop(w http.ResponseWriter, r *http.Request) {
 // token, once.
 func (p *ReviewerProxy) TeamToken(w http.ResponseWriter, r *http.Request) {
 	p.teamMemberChange(w, r, "token")
+}
+
+// TeamRegister proxies POST /admin/team/{id}/register. It takes only a code
+// (no reason) and relays refusal fields such as attempts_left and retry_after.
+func (p *ReviewerProxy) TeamRegister(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, `{"error":"use POST"}`, http.StatusMethodNotAllowed)
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		http.Error(w, `{"error":"member id is required"}`, http.StatusBadRequest)
+		return
+	}
+	var body struct {
+		Code string `json:"code"`
+	}
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	code := strings.TrimSpace(body.Code)
+	if code == "" || len(code) > maxAuthFieldLen {
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": "code is required (1-256 characters)",
+			"code":  "invalid_body",
+		})
+		return
+	}
+	reviewerToken := r.Header.Get(reviewerTokenHeader)
+	if reviewerToken == "" {
+		http.Error(w, `{"error":"reviewer token required"}`, http.StatusUnauthorized)
+		return
+	}
+
+	payload, err := json.Marshal(struct {
+		Code string `json:"code"`
+	}{Code: code})
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return
+	}
+
+	path := "/admin/team/" + url.PathEscape(id) + "/register"
+	// #nosec G704 //nolint:gosec -- scheme and host come exclusively from internal config; id is path-escaped
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, p.authServiceURL+path, bytes.NewReader(payload))
+	if err != nil {
+		// #nosec G706 //nolint:gosec -- log path is constant and err text is sanitized
+		log.Printf("[CONSOLE] failed to build upstream request for /admin/team/{id}/register: %v", upstreamErrText(err))
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Internal-Token", p.internalServiceToken)
+	req.Header.Set(reviewerTokenHeader, reviewerToken)
+	setConsoleClientIP(req, r)
+
+	// #nosec G704 //nolint:gosec -- config-controlled host
+	resp, err := p.client.Do(req)
+	if err != nil {
+		// #nosec G706 //nolint:gosec -- log path is constant and err text is sanitized
+		log.Printf("[CONSOLE] upstream call to /admin/team/{id}/register failed: %v", upstreamErrText(err))
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "upstream unavailable"})
+		return
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode >= http.StatusBadRequest {
+		relayAuthRefusal(w, resp, false, nil)
+		return
+	}
+	relayResponse(w, resp, "/admin/team/{id}/register")
 }
 
 func (p *ReviewerProxy) teamMemberChange(w http.ResponseWriter, r *http.Request, action string) {

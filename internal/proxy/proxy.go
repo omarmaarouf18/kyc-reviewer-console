@@ -22,9 +22,12 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/omarmaarouf18/kyc-reviewer-console/internal/gate"
 )
 
 const reviewerTokenHeader = "X-Reviewer-Token"
+const consoleDeviceHeader = "X-Console-Device"
 
 // consoleClientIPHeader carries the reviewer's browser IP to the internal
 // services. auth-service keys its per-IP reviewer rate limit on this header
@@ -84,6 +87,7 @@ func setConsoleClientIP(req *http.Request, r *http.Request) {
 	req.Header["X-Forwarded-For"] = nil
 	req.Header.Del("X-Real-IP")
 	req.Header.Del("Forwarded")
+	req.Header.Del(consoleClientIPHeader)
 	if ip := consoleClientIP(r); ip != "" {
 		req.Header.Set(consoleClientIPHeader, ip)
 	}
@@ -108,6 +112,7 @@ type ReviewerProxy struct {
 	notificationServiceURL string
 	gatewayInternalURL     string
 	client                 *http.Client
+	gate                   *gate.Gate
 }
 
 func New(internalServiceToken, authServiceURL string, client *http.Client) *ReviewerProxy {
@@ -143,6 +148,10 @@ func NewWithAllServices(internalServiceToken, authServiceURL, userServiceURL, ch
 	if gatewayInternalURL == "" {
 		gatewayInternalURL = "https://api-gateway:8080"
 	}
+	var g *gate.Gate
+	if internalServiceToken != "" {
+		g = gate.New(internalServiceToken)
+	}
 	return &ReviewerProxy{
 		internalServiceToken:   internalServiceToken,
 		authServiceURL:         strings.TrimSuffix(authServiceURL, "/"),
@@ -151,7 +160,13 @@ func NewWithAllServices(internalServiceToken, authServiceURL, userServiceURL, ch
 		notificationServiceURL: strings.TrimSuffix(notificationServiceURL, "/"),
 		gatewayInternalURL:     strings.TrimSuffix(gatewayInternalURL, "/"),
 		client:                 client,
+		gate:                   g,
 	}
+}
+
+// Gate returns the Gate used by sign-in and sign-out handlers.
+func (p *ReviewerProxy) Gate() *gate.Gate {
+	return p.gate
 }
 
 // forward relays method+path+body to a backend service with both tokens attached.
@@ -1485,6 +1500,10 @@ func (p *ReviewerProxy) ChatWebSocket(w http.ResponseWriter, r *http.Request) {
 		req.URL.RawQuery = url.Values{"token": {token}}.Encode()
 		req.Host = target.Host
 		req.Header.Del("Sec-WebSocket-Protocol")
+		req.Header.Del("Cookie")
+		req.Header.Del(consoleDeviceHeader)
+		req.Header.Del("X-Internal-Token")
+		req.Header.Del(reviewerTokenHeader)
 		// The browser's forwarding headers never reach chat-service; the
 		// reviewer IP travels in the dedicated header only.
 		setConsoleClientIP(req, r)

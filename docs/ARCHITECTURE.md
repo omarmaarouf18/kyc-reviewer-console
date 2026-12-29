@@ -4,25 +4,33 @@ This document explains the end-to-end operational architecture of the standalone
 
 ---
 
-## 1. Multi-Service Two-Token Proxy Model
+## 1. Sign-In Gate and Multi-Service Two-Token Proxy Model
 
-Every administrative action follows the same two-token contract:
+Visitors without a valid signed `__Host-gate` cookie receive only the standalone sign-in page (`web/login.html` at `/` and `/login`, plus `login.css`, `js/login.js`, `js/login-boot.js`, `js/core/i18n.js`, `js/core/theme.js`, and bundled fonts). All other static assets answer `404` and all other `/api/*` routes answer `401`.
+
+Sign-in happens in two steps against `auth-service`:
+1. `POST /api/login/code` → `POST /admin/login/code` verifies the 6-digit authenticator app code (or backup code) and stores the returned ticket in an HttpOnly `__Host-ticket` cookie.
+2. `POST /api/login/token` → `POST /admin/login/token` sends the ticket and personal token, opens the signed `__Host-gate` cookie (12h), remembers the browser in `__Host-device` (90d), clears `__Host-ticket`, and returns a session token stored per-tab in `sessionStorage.session`.
+3. `POST /api/logout` → `POST /admin/logout` revokes the session token and closes `__Host-gate` (unless `{"keep_gate":true}` is sent on an idle tab timeout).
+
+Every administrative action then follows the two-token contract:
 
 ```
-Browser (sessionStorage)
+Browser (sessionStorage.session + __Host-gate cookie)
    │
-   │  HTTPS: X-Reviewer-Token: <reviewer_secret>
+   │  HTTPS: X-Reviewer-Token: <session_token>
    ▼
 kyc-reviewer-console (internal proxy on saas-net)
    │
+   │  Verifies __Host-gate cookie (gateMiddleware)
    │  Injects X-Internal-Token: <internal_service_token>
-   │  Forwards X-Reviewer-Token: <reviewer_secret>
+   │  Forwards X-Reviewer-Token: <session_token>
    ▼
 Internal service (auth / user / chat / notification / gateway)
    │
    ├── 1. Checks the caller: X-Internal-Token, or the console's certificate where the
    │      service accepts certificates only (chat-service in production)
-   ├── 2. Queries auth-service GET /auth/reviewer/verify to authenticate reviewer (id, name, staff level or custom role);
+   ├── 2. Queries auth-service GET /auth/reviewer/verify to authenticate the session (id, name, staff level or custom role);
    │      answers 403 insufficient_role when the role lacks the permission (saas-core ADR-0033)
    ├── 3. Executes atomic Compare-and-Swap (CAS) state transition
    ├── 4. Records structured audit log & ships security event via handlerutil.ShipSecurityEvent
@@ -78,6 +86,6 @@ approvals).
 
 1. **No Admin Capabilities in Consumer Binaries**: All administrative review, suspension, dispute override, tier activation, and ticket resolution surfaces live exclusively in this repository.
 2. **Internal Network Placement**: This console must remain deployed inside the private network (`saas-net`) with access to `INTERNAL_SERVICE_TOKEN`. It is never exposed directly via public gateway route rewrites.
-3. **No Self-Service Admin Provisioning**: Admins are created only on the server with saas-core's `cmd/onboard-reviewer`; an admin adds the rest of the staff on the Console team page. No public registration or self-service signup exists.
+3. **No Self-Service Admin Provisioning**: Admins are created, renewed and registered only on the server with saas-core's `cmd/onboard-reviewer`; an admin adds the rest of the staff and registers their authenticator apps on the Console team page. No public registration or self-service signup exists.
 4. **Staff Roles**: three levels, support, manager and admin, and custom roles made for one task (saas-core ADR-0033). An admin makes a custom role on the Console team page and ticks its permissions one by one; none that decides or changes something critical is offered, and `auth-service` refuses it. The services enforce every role.
 

@@ -2,11 +2,11 @@
 // localStorage (wrapped in try/catch — storage can be unavailable).
 //
 // Every user-visible string goes through t(). Keys are dotted and flat
-// ("nav.overview", "kyc.rejectReason") and grouped by area; page modules add
-// their area on init via addTranslations(). Unknown keys degrade to a readable
-// fallback (the key's last segment) instead of rendering nothing.
+// ("section.title", "form.hint") and grouped by area; modules add their area
+// on init via addTranslations(). Unknown keys degrade to a readable fallback
+// (the key's last segment) instead of rendering nothing.
 
-const STORAGE_KEY = 'console_lang';
+const STORAGE_KEY = 'lang';
 
 export const languages = { ar: 'العربية', en: 'English' };
 
@@ -46,7 +46,7 @@ export function _resetLanguage(lang) {
 }
 
 // applyDirection sets the document direction and language attribute so the
-// whole console reads RTL (Arabic, default) or LTR (English).
+// whole page reads RTL (Arabic, default) or LTR (English).
 export function applyDirection() {
   const dir = current === 'ar' ? 'rtl' : 'ltr';
   if (typeof document !== 'undefined') {
@@ -55,7 +55,7 @@ export function applyDirection() {
   }
 }
 
-// t(key) resolves e.g. t('nav.overview'); params substitutes {name} tokens.
+// t(key) resolves e.g. t('section.title'); params substitutes {name} tokens.
 export function t(key, params) {
   let text = dict[current][key] ?? dict.en[key];
   if (text === undefined) text = String(key).split('.').pop().replace(/_/g, ' ');
@@ -68,8 +68,8 @@ export function t(key, params) {
 }
 
 // addTranslations(area, { ar: {...}, en: {...} }) merges one area's strings.
-// Nested groups are flattened into dotted keys, so { col: { user: 'User' } }
-// under area 'accounts' becomes 'accounts.col.user'.
+// Nested groups are flattened into dotted keys, so { field: { label: 'Name' } }
+// under area 'form' becomes 'form.field.label'.
 export function addTranslations(area, translations) {
   for (const lang of ['ar', 'en']) {
     const src = translations[lang] || {};

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex" />
+  <title>تسجيل الدخول</title>
+  <link rel="stylesheet" href="/login.css" />
+</head>
+<body>
+  <!-- What a visitor without a session gets. It does not say what is behind it:
+       no product name, no page names, none of the app's files. -->
+  <button id="lang-btn" type="button" class="plain"></button>
+  <main>
+    <form id="code-form" class="card" novalidate>
+      <h1 data-i18n="login.title">تسجيل الدخول</h1>
+      <p id="code-hint" class="hint" data-i18n="login.code.hint"></p>
+      <label for="code" id="code-label" data-i18n="login.code.label"></label>
+      <input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" dir="ltr" maxlength="7" aria-describedby="code-hint code-error" autofocus />
+      <p id="code-error" class="error" role="alert" hidden></p>
+      <button type="submit" id="code-submit" data-i18n="login.next"></button>
+      <div class="links">
+        <button type="button" id="backup-btn" class="plain" data-i18n="login.backup.use"></button>
+        <button type="button" id="token-only-btn" class="plain" data-i18n="login.tokenOnly" hidden></button>
+      </div>
+    </form>
+
+    <form id="token-form" class="card" novalidate hidden>
+      <h1 data-i18n="login.title">تسجيل الدخول</h1>
+      <p id="token-hint" class="hint"></p>
+      <label for="token" data-i18n="login.token.label"></label>
+      <input id="token" type="password" autocomplete="off" dir="ltr" aria-describedby="token-hint token-error" />
+      <p id="token-error" class="error" role="alert" hidden></p>
+      <button type="submit" id="token-submit" data-i18n="login.enter"></button>
+      <div class="links">
+        <button type="button" id="restart-btn" class="plain" data-i18n="login.restart"></button>
+      </div>
+    </form>
+  </main>
+  <script type="module" src="/js/login-boot.js"></script>
+</body>
+</html>

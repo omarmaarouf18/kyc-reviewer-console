@@ -35,7 +35,7 @@ async function open(hash, { me = { role: 'admin' }, answers = {} } = {}) {
     ...answers,
   };
   const env = await loadApp({
-    storage: new Map([['reviewer_token', 'tok'], ['reviewer_last_activity', String(Date.now())]]),
+    storage: new Map([['session', 'tok'], ['last_activity', String(Date.now())]]),
     fetch: async (url, options) => {
       calls.push({ url, method: options?.method || 'GET' });
       const key = Object.keys(all).sort((a, b) => b.length - a.length).find((k) => url === k || (k.endsWith('=') || k.endsWith('?')) && url.startsWith(k));

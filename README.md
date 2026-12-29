@@ -15,17 +15,17 @@ No external consumer application can reach administrative endpoints directly —
 
 ## Auth & Security Invariants
 
-- **Two-Token Contract**: Reviewers authenticate with their `X-Reviewer-Token` (given out when the account is made; hashed at rest in `auth_db.reviewers`). The internal service token never reaches the browser.
-- **No Self-Service Admin Accounts**: Only admins are made on the server (`cmd/onboard-reviewer` in saas-core). An admin adds everyone else on the Console team page. There is no public registration or self-service signup.
+- **Two-Step Sign-In & Two-Token Contract**: Staff sign in on a standalone public page (`/login`, also served at `/` without a gate cookie): first a 6-digit authenticator app code (or backup code) exchanged for a short-lived HttpOnly `__Host-ticket` cookie, then their personal token, which returns a tab session token and opens the signed HttpOnly `__Host-gate` cookie (plus `__Host-device`). The browser sends that session token in `X-Reviewer-Token`; the console injects `X-Internal-Token` server-side. The internal service token never reaches the browser.
+- **No Self-Service Admin Accounts**: Admins are created, renewed and registered only on the server (`cmd/onboard-reviewer` in saas-core). An admin adds everyone else on the Console team page and registers their authenticator app there. There is no public registration or self-service signup.
 - **Staff levels** (saas-core ADR-0033): every reviewer is `support`, `manager`, `admin` or has a **custom role**. Each of the three levels can do everything the ones below it can; a custom role has only the permissions an admin ticked for it. **The services enforce this**; the console (`web/js/core/roles.js`) only hides the pages and buttons someone cannot use, and shows a `403 insufficient_role` as a plain message.
   - `support`: tickets (resolves only their own), job search and detail (phones masked until a reason is given), cancelling a job no courier has taken, and a view of accounts, disputes, subscriptions and services.
   - `manager`: also KYC review, suspensions, disputes, stuck COD, subscriptions, service moderation, payouts (accounts masked) and notifications to one user or tenant.
   - `admin`: also full payout account details, notifications to a role or everyone, and app versions.
   - `custom`: made on the Console Team page for one task. It starts empty, and a critical permission (money, decisions, staff) can never be ticked: the server refuses it when the role is saved and again on every request.
-  - **An admin is made on the server only** (`onboard-reviewer`). No endpoint and no button gives, renews or restores admin access for someone else.
+  - **An admin is made and renewed on the server only** (`onboard-reviewer`). No endpoint and no button in the console gives, renews, restores or registers admin access — including for the signed-in admin.
   - The level and its permissions come with `GET /api/me`. A service older than the levels sends none and refuses nothing, so the console then shows everything.
   - Gate by permission, never by level: `can('services.moderate')` in page code. What a page needs is written once, in `PAGE_NEEDS` (`web/js/core/pages.js`), which drives the menu, the page guard and the preview in the role editor.
-- **Tab-Scoped Session**: The reviewer token is held in browser `sessionStorage` (closing the tab signs out), with a 30-minute idle sign-out (see [Security](#security)).
+- **Tab-Scoped Session**: The session token from sign-in is held in browser `sessionStorage` under `session` (closing the tab drops it; a new tab without one goes to `/login`), with a 30-minute idle sign-out (see [Security](#security)). Language (`lang`) and theme (`theme`) live in `localStorage`.
 - **Mandatory Reasons**: All destructive and override mutations (KYC rejections, account suspensions, dispute overrides, subscription revocations, ticket resolutions, payout rejections, app version policy updates) strictly enforce mandatory reasons (1–1000 characters) both in the UI and server-side. Activating a subscription and revealing phones or a payout account need one too.
 
 ## Security
@@ -38,19 +38,19 @@ Browser-side and proxy-side hardening (CONSOLE-SEC). Keep these rules when chang
   (`ws://<host>` is added on plain HTTP for local dev). No inline `<script>`, `on*=` handler or `style="..."` attribute is possible — put code in the `web/js/` ES modules and styles in `style.css`.
 - **Other headers**: `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, and `X-Frame-Options: DENY`.
 - **Cache-Control & strong ETags (CONSOLE-CACHE)**:
-  - `/api/*`: `Cache-Control: no-store` ensures sensitive administrative data, tokens, and audit responses are never cached on disk.
-  - Static UI assets (`/`, `/index.html`, `/style.css`, all `web/js/**` ES modules, and `/fonts/*.woff2`): `Cache-Control: no-cache` with a content-based strong `ETag` (`"<hex>"`, first 16 hex characters of SHA-256 computed at startup). Because the native ES modules import each other directly without content hashes in their file names, `no-cache` forces browsers to revalidate with the server before every use (answering with `304 Not Modified` when unchanged), preventing heuristic cache skew across deployments (e.g. running old `main.js` against new page modules). Only files in the explicit allow-list in `cmd/server/routes.go` are served; CSP pins `font-src 'self'`.
+  - `/api/*`, `/` and `/login`: `Cache-Control: no-store` (no ETag on `/` or `/login` because `/` varies by gate cookie and `/api/*` holds sensitive data).
+  - Other static UI assets (`/login.css`, `/style.css`, all `web/js/**` ES modules, and `/fonts/*.woff2`): `Cache-Control: no-cache` with a content-based strong `ETag` (`"<hex>"`, first 16 hex characters of SHA-256 computed at startup). Because the native ES modules import each other directly without content hashes in their file names, `no-cache` forces browsers to revalidate with the server before every use (answering with `304 Not Modified` when unchanged), preventing heuristic cache skew across deployments. Only files in the explicit allow-list in `cmd/server/routes.go` are served; CSP pins `font-src 'self'`.
 - **Documents & attachments** open in the media viewer (`core/ui/viewer.js`), over the page and never in a new tab. They are `blob:` URLs, which run in the console origin, so `safeBlobUrl()` renders only JPEG/PNG/GIF/WebP/PDF inline; any other type is handed over as a download.
-- **Session**: idle sign-out after 30 minutes without pointer/keyboard activity (`IDLE_TIMEOUT_MS` in `web/js/core/session.js`). A 401 from any call, the idle timeout and "Sign out" all clear `sessionStorage`, close the chat socket and remove rendered reviewer data. The reviewer token is never put in a URL or logged: the chat WebSocket offers it as a subprotocol (`kyc-console-auth, <token>`) and the proxy adds the `?token=` that chat-service requires server-side.
+- **Session**: idle sign-out after 30 minutes without pointer/keyboard activity (`IDLE_TIMEOUT_MS` in `web/js/core/session.js`). Every exit calls `POST /api/logout` (which reads `X-Reviewer-Token` first or the JSON body `token` field, and answers `502 session_not_ended` on any upstream failure or non-2xx status) with `keepalive: true` using the session read before `sessionStorage` is cleared: "Sign out" clears the screen immediately, sends `{}`, and waits up to 3 seconds for confirmation (leaving a warning on `/login` if the server does not confirm); the idle timeout and a 401 send `{"keep_gate":true}` without waiting so other tabs stay signed in (concurrent 401s trigger a single call and redirect, keeping the first reason); and `/login` ends any leftover tab `session` on boot with `{"token":...,"keep_gate":true}`. Every exit clears `sessionStorage`, closes the chat socket, resets in-memory state, wipes rendered DOM data (late responses after `logout()` cannot render back), optionally saves a one-shot `login_message`, and navigates with `location.replace('/login')`. The session token is never put in a URL or logged: the chat WebSocket offers it as a subprotocol (`kyc-console-auth, <token>`) and the proxy adds the `?token=` that chat-service requires server-side.
 - **Proxy limits**: JSON POST bodies ≤ 64 KB, ticket attachments ≤ 10 MB (413 above); each route accepts only its listed methods (405 + `Allow`); upstream error bodies are reduced to the `{"error","message","code","request_id"}` contract, anything else becomes `{"error":"upstream error"}`.
 - **Reviewer client IP**: auth-service keys its per-IP reviewer rate limit on `X-Console-Client-IP` (only with a valid `X-Internal-Token` and a value that parses as an IP), never on `X-Forwarded-For` / `X-Real-IP`. The console therefore derives the reviewer's browser IP from the **edge-set** `X-Forwarded-For` (left-most valid entry, as set by Caddy) and sends it upstream as `X-Console-Client-IP` on every call (JSON, multipart and the chat WebSocket). It never forwards `X-Forwarded-For` or `X-Real-IP` to an internal service, so a browser cannot pick another reviewer's rate-limit key. An unknown IP sends no header and the services fall back to the TCP peer.
-- **Static allow-list**: every file the browser may fetch is listed explicitly in `cmd/server/routes.go` (no wildcards). `TestStatic_EveryImportedModuleIsServed` walks the ES module graph and fails when an imported module is not in the allow-list — a missing entry breaks the whole module graph and the console boots nothing.
+- **Static allow-list & sign-in gate**: every file the browser may fetch is listed explicitly in `cmd/server/routes.go` (`staticFiles`, no wildcards). Without a valid `__Host-gate` cookie, only `publicFiles` (`/`, `/login`, `/login.css`, `/js/login.js`, `/js/login-boot.js`, `/js/core/i18n.js`, `/js/core/theme.js`, and the bundled woff2 fonts), the three `/api/login*` routes, and `POST /api/logout` are accessible; every other static file answers 404 and every other `/api/*` route answers 401. Public text files must not mention what is behind the sign-in page (`TestPublicFiles_NoSensitiveWords`). `TestStatic_EveryImportedModuleIsServed` walks the ES module graph and fails when an imported module is not in the allow-list.
 
 Tests: `go test ./... -count=1` and `node --test web/*_test.js` (no npm install needed).
 
 ### Browser smoke test
 
-`scripts/smoke.mjs` boots the real Go binary against a stub of the internal services and drives a headless Chrome over the DevTools protocol (Node ≥ 24 for the global `WebSocket`; no npm install, no Playwright). It asserts that the shell boots, that the overview is the landing page, that the AR/RTL + light defaults and both toggles work, that every page renders, that the API is proxied and that no console error, exception or CSP violation was logged.
+`scripts/smoke.mjs` boots the real Go binary against a stub of the internal services and drives a headless Chrome over the DevTools protocol on `http://localhost` (Node ≥ 24 for the global `WebSocket`; no npm install, no Playwright). It checks that `/` serves the sign-in page and refuses closed console assets/API before login, signs in through the real page, checks the overview, AR/RTL + light defaults, language/theme toggles, Team setup dialog, every page, API proxying, sign-out closing the gate, and that no console error, exception or CSP violation was logged.
 
 ```bash
 node scripts/smoke.mjs                  # writes docs/screens/
@@ -58,7 +58,7 @@ node scripts/smoke.mjs --screens /tmp/x # write the screenshots elsewhere
 node scripts/smoke.mjs --headful        # watch it in a window
 ```
 
-It writes the reference screenshots into `docs/screens/`:
+It writes the reference screenshots into `docs/screens/` (`login-ar.png`, `console-ar-light.png`, `team-register-ar.png`, `console-en-dark.png`):
 
 | Arabic · light | English · dark |
 |---|---|
@@ -186,12 +186,12 @@ Deploy the container on the same compose network (`saas-net`) so downstream serv
    - The send history lists every job with its status and delivery counters; a details dialog shows one job in detail.
    - The service owns the audience lookup, the fan-out and the rate limit (5 sends per reviewer and hour).
 
-12. **Console Team** (`/api/team`, `/api/team/{id}/role`, `/api/team/{id}/stop`, `/api/team/{id}/token` → auth-service, admins only):
-   - Lists who may use the console, at which level, and when their token expires (90 days after it was issued).
-   - Add a member, change a level, stop access at once, or replace a token; every change needs a reason and is audited (`team.*`). Admins are listed, but only the server makes one.
+12. **Console Team** (`/api/team`, `/api/team/{id}/role`, `/api/team/{id}/stop`, `/api/team/{id}/token`, `/api/team/{id}/register` → auth-service, admins only):
+   - Lists who may use the console, their role, access and authenticator app state (`none` / `waiting` / `registered`), token expiry (90 days after it was issued), and last sign-in time.
+   - Add a member, change a role, stop access at once, or replace a token (which also issues a new QR); every change needs a reason and is audited (`team.*`). Admins are listed, but creating, renewing or registering any admin (including yourself) happens on the server only (`onboard-reviewer`).
    - Custom roles are made, changed and deleted here (`/api/roles`). The editor shows which pages the ticked permissions open; a role someone still has cannot be deleted.
-   - A new token is shown once, in a dialog that is removed when it closes or the session ends. Renewing your own token keeps the page signed in with the new one.
-   - Everyone sees a banner in the last 14 days of their token, and an expired or stopped token says so on the sign-in page.
+   - Adding or renewing opens a three-step dialog showing the token, QR (`data:image/png;base64,` only), grouped manual key (copied without spaces) and a 6-digit code input to register the member's authenticator app right away. Closing, registering or signing out removes all secrets from the DOM. Waiting rows also have a `Register` button for completing registration later.
+   - Everyone sees a banner in the last 14 days of their token (pointing admins to `onboard-reviewer` on the server), and an expired, stopped, unregistered or ended session says so on `/login`.
 
 13. **Approval Requests** (`/api/approvals`, `/api/approvals/{id}/approve`, `/api/approvals/{id}/reject`, `/api/approvals/{id}/cancel` → auth-service):
    - Support sees the management actions as "Ask:" buttons, which send a request with a reason. Support follows and withdraws its own requests here.

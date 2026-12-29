@@ -22,7 +22,7 @@ const PAYOUT = { id: 'po-1', tenant_id: 't1', amount: 100, payout_method: 'bank'
 async function signIn(role, overrides = {}, permissions) {
   const calls = [];
   const env = await loadApp({
-    storage: new Map([['reviewer_token', 'tok'], ['reviewer_last_activity', String(Date.now())]]),
+    storage: new Map([['session', 'tok'], ['last_activity', String(Date.now())]]),
     fetch: async (url, options) => {
       const method = options?.method || 'GET';
       calls.push({ url, method, body: options?.body ? JSON.parse(options.body) : null });

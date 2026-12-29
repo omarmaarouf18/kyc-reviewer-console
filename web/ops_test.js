@@ -7,11 +7,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadApp, jsonResponse } = require('./testdom.js');
 
-const TOKEN_KEY = 'reviewer_token';
+const TOKEN_KEY = 'session';
 const TOKEN = 'ops-token';
 
 function signedIn() {
-  return new Map([[TOKEN_KEY, TOKEN], ['reviewer_last_activity', String(Date.now())]]);
+  return new Map([[TOKEN_KEY, TOKEN], ['last_activity', String(Date.now())]]);
 }
 
 function toasts(env) {

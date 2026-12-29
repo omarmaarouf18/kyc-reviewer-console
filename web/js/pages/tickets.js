@@ -779,6 +779,7 @@ export async function refreshBadgeCounts() {
       can('jobs.view') && api('/api/overview').then(r => r.ok ? r.json() : {}),
     ]);
 
+    if (state.sessionEnded || !sessionStorage.getItem(tokenKey)) return;
     if (queueRes.status === 'fulfilled' && Array.isArray(queueRes.value)) {
       setBadge('queue-badge', queueRes.value.length);
     }

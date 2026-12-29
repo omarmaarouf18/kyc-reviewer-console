@@ -192,7 +192,11 @@ class Element extends Node {
   }
   click() { this.dispatchEvent({ type: 'click', preventDefault() {} }); }
   showModal() { this.open = true; }
-  close() { this.open = false; }
+  close() {
+    const wasOpen = this.open;
+    this.open = false;
+    if (wasOpen) this.dispatchEvent({ type: 'close' });
+  }
   focus() { this.focused = true; }
   blur() { this.focused = false; }
 
@@ -329,10 +333,17 @@ function makeFakeLocation(winListeners) {
   // behaves identically in tests.
   const loc = {
     _hash: '',
+    replaced: null,
+    replaces: [],
     protocol: 'http:',
     host: 'console.test',
     get href() { return `http://console.test/${this._hash ? `#${this._hash}` : ''}`; },
     set href(_) { /* no-op */ },
+    replace(url) {
+      const next = String(url);
+      this.replaced = next;
+      this.replaces.push(next);
+    },
     get hash() { return this._hash; },
     set hash(v) {
       this._hash = String(v);
@@ -356,24 +367,29 @@ FakeWebSocket.OPEN = 1;
 
 const opened = [];
 
-// loadApp parses index.html, installs the module environment and wires the
-// real main.js against it, then resumes any existing session (page-load
-// semantics). Returns the DOM, storage and the real module namespace as ctx.
-async function loadApp({ fetch, storage } = {}) {
+function makeStorage(map) {
+  return {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+    removeItem: (k) => map.delete(k),
+    clear() { map.clear(); },
+  };
+}
+
+// mountPage parses an HTML file from web/ and installs the shared browser
+// globals (document, storage, location, fetch, WebSocket, timers, window).
+function mountPage(htmlFile, { fetch, storage, local } = {}) {
   const doc = new Document();
-  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, htmlFile), 'utf8');
   parseInto(doc, html);
   doc.parsedElements = [];
   // The <html> child acts as documentElement (dir/lang/data-theme writes).
   doc.documentElement = doc.querySelector('html') || doc;
 
   const store = storage || new Map();
-  const sessionStorage = {
-    getItem: (k) => (store.has(k) ? store.get(k) : null),
-    setItem: (k, v) => store.set(k, String(v)),
-    removeItem: (k) => store.delete(k),
-    clear()  { store.clear(); },
-  };
+  const localStore = local || new Map();
+  const sessionStorage = makeStorage(store);
+  const localStorage = makeStorage(localStore);
 
   const winListeners = {};
   const sockets = [];
@@ -401,6 +417,7 @@ async function loadApp({ fetch, storage } = {}) {
   installGlobals({
     document: doc,
     sessionStorage,
+    localStorage,
     location,
     fetch: fetch || (async () => ({ status: 200, ok: true, json: async () => ({}) })),
     WebSocket: FakeWS,
@@ -421,7 +438,6 @@ async function loadApp({ fetch, storage } = {}) {
     addEventListener: (t, fn) => { (winListeners[t] ||= []).push(fn); },
     removeEventListener: (t, fn) => { winListeners[t] = (winListeners[t] || []).filter((f) => f !== fn); },
   };
-  const prevWindow = globalThis.window;
   globalThis.window = new Proxy(globalThis, {
     get(target, prop) {
       if (prop === 'addEventListener') return winCbs.addEventListener;
@@ -432,6 +448,14 @@ async function loadApp({ fetch, storage } = {}) {
     },
   });
 
+  return { doc, store, localStore, opened, sockets, winListeners, location, fakeURL: URLLike };
+}
+
+// loadApp parses index.html, installs the module environment and wires the
+// real main.js against it, then resumes any existing session (page-load
+// semantics). Returns the DOM, storage and the real module namespace as ctx.
+async function loadApp(options = {}) {
+  const env = mountPage('index.html', options);
   const { resetSessionState } = await import('./js/core/state.js');
   const session = await import('./js/core/session.js');
   const app = await import('./js/app.js');
@@ -441,7 +465,21 @@ async function loadApp({ fetch, storage } = {}) {
   main.wireAll();
   await main.bootstrapSession();
 
-  return { doc, store, opened, sockets, winListeners, ctx: app, main, location, fakeURL: URLLike };
+  return { ...env, ctx: app, main };
+}
+
+// loadLogin parses login.html, installs the same DOM environment and boots
+// the real web/js/login.js against it.
+async function loadLogin(options = {}) {
+  const env = mountPage('login.html', options);
+  const i18n = await import('./js/core/i18n.js');
+  const theme = await import('./js/core/theme.js');
+  const login = await import('./js/login.js');
+  i18n._resetLanguage(i18n.detectLanguage());
+  theme._resetTheme(theme.detectTheme());
+  await login.boot();
+
+  return { ...env, login, i18n, theme };
 }
 
 const realTimers = { setTimeout, clearTimeout, setInterval, clearInterval };
@@ -483,4 +521,4 @@ function hostileNodes(doc) {
   return found;
 }
 
-module.exports = { loadApp, jsonResponse, hostileNodes, Element };
+module.exports = { loadApp, loadLogin, jsonResponse, hostileNodes, Element };

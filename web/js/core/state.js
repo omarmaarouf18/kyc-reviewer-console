@@ -153,8 +153,11 @@ const state = {
   claimsState,
   // Overview counters (refreshed by the shell)
   overview: null,
-  // True once the shell has been booted (login visible vs app visible).
+  // True once the shell has been booted.
   booted: false,
+  // Set by logout(); stops late responses from putting data back on the page.
+  sessionEnded: false,
+  sessionGen: 0,
 };
 
 // resetSessionState clears every session-bound value; used by logout() and by
@@ -195,6 +198,8 @@ export function resetSessionState() {
   Object.assign(claimsState, { page: 1, total: 0 });
   state.overview = null;
   state.booted = false;
+  state.sessionEnded = false;
+  state.sessionGen += 1;
 }
 
 export default state;
