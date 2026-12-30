@@ -87,49 +87,6 @@ func validHeaderToken(s string) bool {
 	return true
 }
 
-// Login proxies GET /admin/login and reports whether token-only sign-in is
-// available.
-func (p *ReviewerProxy) Login(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, `{"error":"use GET"}`, http.StatusMethodNotAllowed)
-		return
-	}
-	const path = "/admin/login"
-	// #nosec G704 //nolint:gosec -- scheme and host come exclusively from internal config
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, p.authServiceURL+path, nil)
-	if err != nil {
-		// #nosec G706 //nolint:gosec -- path is a constant and err text is sanitized
-		log.Printf("[CONSOLE] failed to build upstream request for %s: %v", path, upstreamErrText(err))
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
-		return
-	}
-	req.Header.Set("X-Internal-Token", p.internalServiceToken)
-	setConsoleClientIP(req, r)
-
-	// #nosec G704 //nolint:gosec -- config-controlled host
-	resp, err := p.client.Do(req)
-	if err != nil {
-		// #nosec G706 //nolint:gosec -- path is a constant and err text is sanitized
-		log.Printf("[CONSOLE] upstream call to %s failed: %v", path, upstreamErrText(err))
-		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "upstream unavailable"})
-		return
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode >= http.StatusBadRequest {
-		relayAuthRefusal(w, resp, true, nil)
-		return
-	}
-	var out struct {
-		TokenOnly bool `json:"token_only"`
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, maxErrorBody)).Decode(&out); err != nil {
-		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "upstream error"})
-		return
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
 // LoginCode proxies POST /admin/login/code, stores the returned ticket in an
 // HttpOnly cookie, and returns only expires_in.
 func (p *ReviewerProxy) LoginCode(w http.ResponseWriter, r *http.Request) {
@@ -209,8 +166,9 @@ func (p *ReviewerProxy) LoginCode(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]int{"expires_in": out.ExpiresIn})
 }
 
-// LoginToken proxies POST /admin/login/token using the ticket cookie and the
-// supplied reviewer token, opening the gate and remembering the device on success.
+// LoginToken proxies POST /admin/login/token using the required ticket cookie
+// and the supplied reviewer token, opening the gate and remembering the device
+// on success.
 func (p *ReviewerProxy) LoginToken(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, `{"error":"use POST"}`, http.StatusMethodNotAllowed)
@@ -234,10 +192,21 @@ func (p *ReviewerProxy) LoginToken(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
 		return
 	}
+	ticket := p.gate.Ticket(r)
+	if ticket == "" {
+		writeJSON(w, http.StatusUnauthorized, struct {
+			Error string `json:"error"`
+			Code  string `json:"code"`
+		}{
+			Error: "enter a new code",
+			Code:  "code_expired",
+		})
+		return
+	}
 
 	payload, err := json.Marshal(struct {
 		Ticket string `json:"ticket"`
-	}{Ticket: p.gate.Ticket(r)})
+	}{Ticket: ticket})
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
 		return

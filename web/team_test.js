@@ -15,7 +15,7 @@ const SAMPLE_KEY = 'JBSWY3DPEHPK3PXP';
 
 const TEAM = [
   { id: 'me', name: 'Omar', role: 'admin', access: 'active', app: 'registered', token_expires_at: inDays(80), last_sign_in_at: '2026-03-10T12:30:00Z', created_at: '2026-01-05T10:00:00Z' },
-  { id: 'rana', name: 'Rana', role: 'support', access: 'active', app: 'none', created_at: '2026-02-05T10:00:00Z', created_by: 'me' },
+  { id: 'rana', name: 'Rana', role: 'support', access: 'unregistered', app: 'none', created_at: '2026-02-05T10:00:00Z', created_by: 'me' },
   { id: 'nour', name: 'Nour', role: 'support', access: 'unregistered', app: 'waiting', created_at: '2026-03-01T10:00:00Z', created_by: 'me' },
   { id: 'ali', name: 'Ali', role: 'manager', access: 'active', app: 'registered', token_expires_at: inDays(40), last_sign_in_at: '2026-03-09T09:15:00Z', created_at: '2026-02-10T10:00:00Z', created_by: 'me' },
   { id: 'old-admin', name: 'Old', role: 'admin', access: 'stopped', app: 'waiting', stopped_at: '2026-03-05T10:00:00Z', stopped_by: 'me' },
@@ -53,7 +53,9 @@ test('the list shows each member app state, last sign-in and actions', async () 
   assert.match(me.textContent, /App registered/);
   assert.deepEqual(labels(me), [], 'an admin never renews, registers, stops or re-levels themselves');
 
-  assert.match(rana.textContent, /Signs in with the token alone/);
+  assert.match(rana.textContent, /Waiting for registration/);
+  assert.match(rana.textContent, /No app linked, needs a new token/);
+  assert.ok(rana.querySelector('.badge-pending'), 'unregistered uses badge-pending');
   assert.match(rana.textContent, /Counts from the first sign-in/);
   assert.match(rana.textContent, /Not yet/);
   assert.deepEqual(labels(rana), ['New token', 'Change role', 'Stop']);
@@ -69,10 +71,17 @@ test('the list shows each member app state, last sign-in and actions', async () 
 
   assert.deepEqual(labels(oldAdmin), ['Change role']);
   assert.match(oldAdmin.textContent, /Stopped 5 March 2026 by Omar/);
-  assert.doesNotMatch(oldAdmin.textContent, /Waiting for the app's code|App registered|token alone/, 'stopped members show no app state');
+  assert.doesNotMatch(oldAdmin.textContent, /Waiting for the app's code|App registered|No app linked/, 'stopped members show no app state');
 
   assert.deepEqual(labels(exStaff), ['Restore with a new token', 'Change role']);
   assert.doesNotMatch(exStaff.textContent, /App registered/, 'stopped members show no app state');
+
+  env.ctx.setLanguage('ar');
+  await env.ctx.loadTeam();
+  const ranaAr = rows(env)[1];
+  assert.match(ranaAr.textContent, /مستني التسجيل/);
+  assert.match(ranaAr.textContent, /مفيش تطبيق متسجل، محتاج توكن جديد/);
+  assert.equal(labels(ranaAr).includes('تسجيل'), false, 'none member gets no register button');
 });
 
 test('no admin row ever gets a renew, restore or register button', async () => {

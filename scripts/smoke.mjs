@@ -186,9 +186,6 @@ function sendJSON(res, status, body) {
 function startStub() {
   const server = http.createServer(async (req, res) => {
     const pathOnly = req.url.split('?')[0];
-    if (req.method === 'GET' && pathOnly === '/admin/login') {
-      return sendJSON(res, 200, { token_only: false });
-    }
     if (req.method === 'POST' && pathOnly === '/admin/login/code') {
       const body = await readJSONBody(req);
       if (body.code === SMOKE_CODE) return sendJSON(res, 200, { ticket: SMOKE_TICKET, expires_in: 180 });
@@ -501,24 +498,26 @@ async function main() {
     const beforeSignIn = await evaluate(cdp, sessionId, `(() => ({
       codeVisible: !!document.getElementById('code-form') && !document.getElementById('code-form').hidden,
       appAbsent: document.getElementById('app-view') === null,
+      tokenOnlyAbsent: document.getElementById('token-only-btn') === null,
       lang: document.documentElement.getAttribute('lang'),
       dir: document.documentElement.getAttribute('dir'),
     }))()`);
-    check('a visitor without a cookie gets the sign-in page at "/"', beforeSignIn.codeVisible && beforeSignIn.appAbsent, JSON.stringify(beforeSignIn));
+    check('a visitor without a cookie gets the sign-in page at "/"', beforeSignIn.codeVisible && beforeSignIn.appAbsent && beforeSignIn.tokenOnlyAbsent, JSON.stringify(beforeSignIn));
 
     const loginShot = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }, sessionId);
     loginPath = path.join(screensDir, 'login-ar.png');
     await fsp.writeFile(loginPath, Buffer.from(loginShot.data, 'base64'));
 
-    expectedRefusedURLs = new Set([`${baseURL}/js/main.js`, `${baseURL}/api/me`]);
+    expectedRefusedURLs = new Set([`${baseURL}/js/main.js`, `${baseURL}/api/me`, `${baseURL}/api/login`]);
     const refused = await evaluate(cdp, sessionId, `(async () => {
       const mainRes = await fetch('/js/main.js');
       const meRes = await fetch('/api/me');
-      return { main: mainRes.status, me: meRes.status };
+      const loginRes = await fetch('/api/login');
+      return { main: mainRes.status, me: meRes.status, login: loginRes.status };
     })()`);
     await sleep(100);
     expectedRefusedURLs = new Set();
-    check('closed console assets and API routes are refused before sign-in', refused.main === 404 && refused.me === 401, JSON.stringify(refused));
+    check('closed console assets and API routes are refused before sign-in', refused.main === 404 && refused.me === 401 && refused.login === 401, JSON.stringify(refused));
 
     // --- 2. Sign in through the real page (code -> token -> console) -------
     await evaluate(cdp, sessionId, `(() => {

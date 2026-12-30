@@ -28,7 +28,6 @@ func apiRoutes(p *proxy.ReviewerProxy) []route {
 	get := []string{http.MethodGet}
 	post := []string{http.MethodPost}
 	return []route{
-		{path: "/api/login", methods: get, handler: p.Login, public: true},
 		{path: "/api/login/code", methods: post, handler: p.LoginCode, public: true},
 		{path: "/api/login/token", methods: post, handler: p.LoginToken, public: true},
 		{path: "/api/logout", methods: post, handler: p.Logout, public: true},

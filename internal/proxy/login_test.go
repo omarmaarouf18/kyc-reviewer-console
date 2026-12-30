@@ -77,71 +77,6 @@ func reqWithCookie(c *http.Cookie) *http.Request {
 	return req
 }
 
-func TestLogin_GetConfig(t *testing.T) {
-	t.Run("success", func(t *testing.T) {
-		stub := &loginStub{
-			status:      http.StatusOK,
-			contentType: "application/json",
-			respBody:    `{"token_only":true,"extra":"dropped"}`,
-		}
-		p, g := newLoginTestProxy(t, stub)
-
-		devRec := httptest.NewRecorder()
-		g.RememberDevice(devRec, httptest.NewRequest(http.MethodPost, "/", nil))
-
-		req := httptest.NewRequest(http.MethodGet, "/api/login", nil)
-		req.AddCookie(devRec.Result().Cookies()[0])
-		req.Header.Set("X-Forwarded-For", "203.0.113.5")
-		req.Header.Set("X-Console-Client-IP", "198.51.100.99")
-		req.Header.Set("X-Console-Device", "spoofed-dev")
-		rec := httptest.NewRecorder()
-		p.Login(rec, req)
-
-		if rec.Code != http.StatusOK {
-			t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
-		}
-		if rec.Body.String() != `{"token_only":true}` {
-			t.Errorf("body = %q, want {\"token_only\":true}", rec.Body.String())
-		}
-		if stub.gotMethod != http.MethodGet || stub.gotPath != "/admin/login" {
-			t.Errorf("upstream got %s %s", stub.gotMethod, stub.gotPath)
-		}
-		if stub.gotHeaders.Get("X-Internal-Token") != "internal-login-secret" {
-			t.Errorf("missing X-Internal-Token")
-		}
-		if stub.gotHeaders.Get("X-Console-Client-IP") != "203.0.113.5" {
-			t.Errorf("X-Console-Client-IP = %q, want 203.0.113.5", stub.gotHeaders.Get("X-Console-Client-IP"))
-		}
-		if dev := stub.gotHeaders.Get("X-Console-Device"); dev != "" {
-			t.Errorf("GET /admin/login must not send X-Console-Device, got %q", dev)
-		}
-	})
-
-	t.Run("upstream refusal and transport error", func(t *testing.T) {
-		stub := &loginStub{
-			status:      http.StatusServiceUnavailable,
-			contentType: "text/plain",
-			respBody:    "maintenance",
-		}
-		p, _ := newLoginTestProxy(t, stub)
-		rec := httptest.NewRecorder()
-		p.Login(rec, httptest.NewRequest(http.MethodGet, "/api/login", nil))
-		if rec.Code != http.StatusServiceUnavailable || rec.Body.String() != `{"error":"upstream error"}` {
-			t.Errorf("non-JSON refusal = %d %s", rec.Code, rec.Body.String())
-		}
-
-		dead := httptest.NewServer(http.NotFoundHandler())
-		deadURL := dead.URL
-		dead.Close()
-		pDead := New("internal-login-secret", deadURL, nil)
-		recDead := httptest.NewRecorder()
-		pDead.Login(recDead, httptest.NewRequest(http.MethodGet, "/api/login", nil))
-		if recDead.Code != http.StatusBadGateway || recDead.Body.String() != `{"error":"upstream unavailable"}` {
-			t.Errorf("transport error = %d %s", recDead.Code, recDead.Body.String())
-		}
-	})
-}
-
 func TestLoginCode_SuccessValidationAndRefusals(t *testing.T) {
 	t.Run("success puts ticket in cookie only and caps lifetime at 5 minutes", func(t *testing.T) {
 		stub := &loginStub{
@@ -327,7 +262,34 @@ func TestLoginToken_SuccessValidationRefusalsAndTicketClearing(t *testing.T) {
 		}
 	})
 
-	t.Run("no ticket cookie sends empty ticket and valid device cookie sends X-Console-Device", func(t *testing.T) {
+	t.Run("no ticket cookie answers 401 code_expired without calling upstream", func(t *testing.T) {
+		stub := &loginStub{
+			status:      http.StatusOK,
+			contentType: "application/json",
+			respBody:    `{"token":"session-tok-2","expires_in":43200}`,
+		}
+		p, _ := newLoginTestProxy(t, stub)
+
+		req := httptest.NewRequest(http.MethodPost, "/api/login/token", strings.NewReader(`{"token":"rev-tok"}`))
+		rec := httptest.NewRecorder()
+		p.LoginToken(rec, req)
+
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("status = %d, want 401", rec.Code)
+		}
+		want := `{"error":"enter a new code","code":"code_expired"}`
+		if rec.Body.String() != want {
+			t.Errorf("body = %s, want %s", rec.Body.String(), want)
+		}
+		if stub.calls != 0 {
+			t.Errorf("upstream called %d times, want 0", stub.calls)
+		}
+		if len(rec.Result().Cookies()) != 0 {
+			t.Errorf("no cookies may be set without a ticket, got %v", rec.Result().Cookies())
+		}
+	})
+
+	t.Run("valid device cookie sends X-Console-Device", func(t *testing.T) {
 		stub := &loginStub{
 			status:      http.StatusOK,
 			contentType: "application/json",
@@ -341,6 +303,7 @@ func TestLoginToken_SuccessValidationRefusalsAndTicketClearing(t *testing.T) {
 		wantDevID := g.Device(reqWithCookie(devCookie))
 
 		req := httptest.NewRequest(http.MethodPost, "/api/login/token", strings.NewReader(`{"token":"rev-tok"}`))
+		req.AddCookie(&http.Cookie{Name: gate.TicketCookie, Value: "tkt-valid-2"})
 		req.AddCookie(devCookie)
 		rec := httptest.NewRecorder()
 		p.LoginToken(rec, req)
@@ -348,8 +311,8 @@ func TestLoginToken_SuccessValidationRefusalsAndTicketClearing(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d", rec.Code)
 		}
-		if stub.gotRawBody != `{"ticket":""}` {
-			t.Errorf("upstream body = %s, want {\"ticket\":\"\"}", stub.gotRawBody)
+		if stub.gotRawBody != `{"ticket":"tkt-valid-2"}` {
+			t.Errorf("upstream body = %s, want {\"ticket\":\"tkt-valid-2\"}", stub.gotRawBody)
 		}
 		if stub.gotHeaders.Get("X-Console-Device") != wantDevID {
 			t.Errorf("X-Console-Device = %q, want %q", stub.gotHeaders.Get("X-Console-Device"), wantDevID)
@@ -364,8 +327,10 @@ func TestLoginToken_SuccessValidationRefusalsAndTicketClearing(t *testing.T) {
 		}
 		p, _ := newLoginTestProxy(t, stub)
 
+		req := httptest.NewRequest(http.MethodPost, "/api/login/token", strings.NewReader(`{"token":"rev-tok"}`))
+		req.AddCookie(&http.Cookie{Name: gate.TicketCookie, Value: "tkt-1"})
 		rec := httptest.NewRecorder()
-		p.LoginToken(rec, httptest.NewRequest(http.MethodPost, "/api/login/token", strings.NewReader(`{"token":"rev-tok"}`)))
+		p.LoginToken(rec, req)
 		if rec.Code != http.StatusBadGateway {
 			t.Fatalf("status = %d, want 502", rec.Code)
 		}
@@ -474,6 +439,7 @@ func TestLoginToken_SuccessValidationRefusalsAndTicketClearing(t *testing.T) {
 				p, _ := newLoginTestProxy(t, stub)
 
 				req := httptest.NewRequest(http.MethodPost, "/api/login/token", strings.NewReader(`{"token":"rev-tok"}`))
+				req.AddCookie(&http.Cookie{Name: gate.TicketCookie, Value: "tkt-1"})
 				rec := httptest.NewRecorder()
 				p.LoginToken(rec, req)
 
@@ -756,8 +722,6 @@ func TestLoginLogs_NeverLeakSecrets(t *testing.T) {
 		handleCustom: func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			switch r.URL.Path {
-			case "/admin/login":
-				_, _ = w.Write([]byte(`{"token_only":false}`))
 			case "/admin/login/code":
 				_, _ = w.Write([]byte(`{"ticket":"` + secretTicket + `","expires_in":180}`))
 			case "/admin/login/token":
@@ -774,9 +738,7 @@ func TestLoginLogs_NeverLeakSecrets(t *testing.T) {
 	}
 	p, _ := newLoginTestProxy(t, stub)
 
-	// Full sign-in flow: config -> code -> refusal -> token -> logout.
-	p.Login(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/login", nil))
-
+	// Full sign-in flow: code -> refusal -> token -> logout.
 	codeRec := httptest.NewRecorder()
 	p.LoginCode(codeRec, httptest.NewRequest(http.MethodPost, "/api/login/code", strings.NewReader(`{"code":"`+secretCode+`"}`)))
 	tktCookie := findCookie(codeRec.Result().Cookies(), gate.TicketCookie)
