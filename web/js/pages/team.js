@@ -43,7 +43,7 @@ addTranslations('team', {
     addedBy: 'ضافه {by}',
     col: { member: 'الموظف', role: 'الرول', access: 'الدخول', expires: 'التوكن بينتهي', lastSignIn: 'آخر دخول', added: 'اتضاف', action: 'إجراء' },
     access: { active: 'شغال', expired: 'التوكن انتهى', unregistered: 'مستني التسجيل', stopped: 'موقوف' },
-    app: { registered: 'التطبيق متسجل', waiting: 'مستني كود التطبيق', none: 'بيدخل بالتوكن بس' },
+    app: { registered: 'التطبيق متسجل', waiting: 'مستني كود التطبيق', none: 'مفيش تطبيق متسجل، محتاج توكن جديد' },
     action: { register: 'تسجيل', role: 'تغيير الرول', renew: 'توكن جديد', restore: 'رجوع بتوكن جديد', stop: 'إيقاف' },
     field: {
       id: 'معرف الموظف',
@@ -124,7 +124,7 @@ addTranslations('team', {
     addedBy: 'by {by}',
     col: { member: 'Member', role: 'Role', access: 'Access', expires: 'Token expires', lastSignIn: 'Last sign-in', added: 'Added', action: 'Action' },
     access: { active: 'Active', expired: 'Token expired', unregistered: 'Waiting for registration', stopped: 'Stopped' },
-    app: { registered: 'App registered', waiting: "Waiting for the app's code", none: 'Signs in with the token alone' },
+    app: { registered: 'App registered', waiting: "Waiting for the app's code", none: 'No app linked, needs a new token' },
     action: { register: 'Register', role: 'Change role', renew: 'New token', restore: 'Restore with a new token', stop: 'Stop' },
     field: {
       id: 'Member ID',

@@ -539,7 +539,6 @@ func TestStatic_SecurityHeadersAndCacheControl(t *testing.T) {
 
 func TestGate_PublicAllowListMatchesExpected(t *testing.T) {
 	wantPublicAPI := map[string]bool{
-		"/api/login":       true,
 		"/api/login/code":  true,
 		"/api/login/token": true,
 		"/api/logout":      true,
@@ -590,7 +589,7 @@ func TestGate_RefusesClosedRoutesAndFiles(t *testing.T) {
 	h := testHandler(t, func(w http.ResponseWriter, _ *http.Request) {
 		upstreamCalls++
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"token_only":false}`))
+		_, _ = w.Write([]byte(`{"ticket":"tkt-1","expires_in":180}`))
 	})
 
 	// Baseline 404 for a non-existent file so closed console assets can be
@@ -707,8 +706,8 @@ func TestGate_RefusesClosedRoutesAndFiles(t *testing.T) {
 				t.Errorf("GET /healthz = %d, want 200", rec.Code)
 			}
 
-			// Tricky API paths must all answer 401 before ServeMux cleans them.
-			for _, path := range []string{"/api", "/api/nope", "/api/login/../me", "/api//login"} {
+			// Tricky and removed API paths must all answer 401 before ServeMux cleans them.
+			for _, path := range []string{"/api", "/api/nope", "/api/login", "/api/login/../me", "/api//login"} {
 				for _, m := range []string{http.MethodGet, http.MethodPost} {
 					rec := doReq(m, path, cc.cookie)
 					if rec.Code != http.StatusUnauthorized {
@@ -745,10 +744,22 @@ func TestGate_RefusesClosedRoutesAndFiles(t *testing.T) {
 		t.Fatalf("refused requests reached upstream %d times", upstreamCalls)
 	}
 
-	// Public API route GET /api/login is allowed without a cookie and reaches upstream.
-	rec := doReq(http.MethodGet, "/api/login", nil)
-	if rec.Code != http.StatusOK || upstreamCalls != 1 {
-		t.Errorf("GET /api/login without cookie = %d (upstream calls %d), want 200 (1 call)", rec.Code, upstreamCalls)
+	// GET /api/login is not served: with an open gate it answers like any unknown /api/ path.
+	nopeRec := serve(h, http.MethodGet, "/api/nope")
+	loginRec := serve(h, http.MethodGet, "/api/login")
+	if loginRec.Code != http.StatusNotFound || loginRec.Body.String() != nopeRec.Body.String() {
+		t.Errorf("GET /api/login with gate = %d %q, want %d %q", loginRec.Code, loginRec.Body.String(), http.StatusNotFound, nopeRec.Body.String())
+	}
+	if upstreamCalls != 0 {
+		t.Fatalf("GET /api/login reached upstream %d times", upstreamCalls)
+	}
+
+	// Public API route POST /api/login/code is allowed without a cookie and reaches upstream.
+	codeReq := httptest.NewRequest(http.MethodPost, "http://example.com/api/login/code", strings.NewReader(`{"code":"123456"}`))
+	codeRec := httptest.NewRecorder()
+	h.ServeHTTP(codeRec, codeReq)
+	if codeRec.Code != http.StatusOK || upstreamCalls != 1 {
+		t.Errorf("POST /api/login/code without cookie = %d (upstream calls %d), want 200 (1 call)", codeRec.Code, upstreamCalls)
 	}
 }
 

@@ -11,7 +11,6 @@ addTranslations('login', {
     next: 'متابعة',
     enter: 'دخول',
     restart: 'ابدأ من الأول',
-    tokenOnly: 'لسه ماربطتش التطبيق؟ ادخل بالتوكن',
     code: {
       label: 'الكود',
       hint: 'اكتب الكود اللي ظاهر في تطبيق المصادقة على موبايلك.',
@@ -27,7 +26,6 @@ addTranslations('login', {
     token: {
       label: 'التوكن',
       hint: 'الكود صح. اكتب التوكن بتاعك خلال {time}.',
-      hintOnly: 'اكتب التوكن بتاعك.',
       wrong: 'التوكن غلط، أو مش لنفس صاحب الكود.',
     },
     left: { one: 'فاضلك محاولة واحدة.', two: 'فاضلك محاولتين.', few: 'فاضلك {n} محاولات.', many: 'فاضلك {n} محاولة.' },
@@ -45,7 +43,6 @@ addTranslations('login', {
     next: 'Continue',
     enter: 'Sign in',
     restart: 'Start over',
-    tokenOnly: 'App not linked yet? Use your token',
     code: {
       label: 'Code',
       hint: 'Enter the code shown in the authenticator app on your phone.',
@@ -61,7 +58,6 @@ addTranslations('login', {
     token: {
       label: 'Token',
       hint: 'The code is right. Enter your token within {time}.',
-      hintOnly: 'Enter your token.',
       wrong: 'Wrong token, or it does not belong to the owner of the code.',
     },
     left: { one: '1 try left.', two: '2 tries left.', few: '{n} tries left.', many: '{n} tries left.' },
@@ -81,7 +77,7 @@ export const CODE_LENGTH = 6;
 const $ = (id) => document.getElementById(id);
 
 let backup = false; // the code field takes a backup code
-let deadline = 0; // when the token step ends, 0 without a code
+let deadline = 0; // when the token step ends
 let ticking = null;
 let busy = false;
 
@@ -120,7 +116,7 @@ function showCodeKind() {
 function showTokenHint() {
   const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
   const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-  $('token-hint').textContent = deadline ? t('login.token.hint', { time }) : t('login.token.hintOnly');
+  $('token-hint').textContent = t('login.token.hint', { time });
 }
 
 function say(field, message) {
@@ -141,17 +137,14 @@ function showCode(message = '') {
   $('code').focus();
 }
 
-// showToken opens the second step, for seconds, or without an end for someone
-// whose app is not linked yet.
+// showToken opens the second step until the code ticket expires.
 function showToken(seconds) {
   clearInterval(ticking);
-  deadline = seconds ? Date.now() + seconds * 1000 : 0;
-  if (deadline) {
-    ticking = setInterval(() => {
-      if (Date.now() >= deadline) showCode(t('login.timeUp'));
-      else showTokenHint();
-    }, 1000);
-  }
+  deadline = Date.now() + seconds * 1000;
+  ticking = setInterval(() => {
+    if (Date.now() >= deadline) showCode(t('login.timeUp'));
+    else showTokenHint();
+  }, 1000);
   showTokenHint();
   $('code').value = '';
   $('code-form').hidden = true;
@@ -252,7 +245,7 @@ export function submitToken(enter = () => location.replace('/')) {
   });
 }
 
-export async function boot() {
+export function boot() {
   clearInterval(ticking);
   ticking = null;
   backup = false;
@@ -273,7 +266,6 @@ export async function boot() {
     if (!backup && digits($('code').value).length === CODE_LENGTH) submitCode();
   });
   $('backup-btn').addEventListener('click', () => setBackup(!backup));
-  $('token-only-btn').addEventListener('click', () => showToken(0));
   $('restart-btn').addEventListener('click', () => showCode());
 
   // End any leftover session from a tab that reloaded after another tab signed
@@ -298,8 +290,4 @@ export async function boot() {
     sessionStorage.removeItem('login_message');
     say('code', ended);
   }
-  try {
-    const res = await fetch('/api/login');
-    if (res.ok) $('token-only-btn').hidden = !(await res.json()).token_only;
-  } catch { /* the first step says it */ }
 }

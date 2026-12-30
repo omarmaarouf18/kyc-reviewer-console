@@ -1,7 +1,7 @@
 // Sign-in page tests against the real web/login.html and web/js/login.js:
 // code then token, Arabic/Persian digits, backup code switch, every refusal
 // code in both languages, attempts left, lockout duration, returning to the
-// code step, token_only, session storage, login_message and translation keys.
+// code step, session storage, login_message and translation keys.
 // Run with: node --test web/*_test.js
 
 const test = require('node:test');
@@ -12,7 +12,7 @@ const { loadLogin, jsonResponse } = require('./testdom.js');
 
 const settle = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r)); };
 
-async function bootLogin({ lang = 'en', tokenOnly = false, storage, answers = {} } = {}) {
+async function bootLogin({ lang = 'en', storage, answers = {} } = {}) {
   const calls = [];
   const env = await loadLogin({
     local: new Map([['lang', lang]]),
@@ -23,7 +23,6 @@ async function bootLogin({ lang = 'en', tokenOnly = false, storage, answers = {}
       calls.push({ url, method, body, headers: options?.headers || {}, keepalive: options?.keepalive });
       const key = `${method} ${url}`;
       if (answers[key]) return answers[key](body);
-      if (key === 'GET /api/login') return jsonResponse({ token_only: tokenOnly });
       return jsonResponse({});
     },
   });
@@ -204,12 +203,13 @@ test('app_not_registered shows at the token field and keeps the token step open'
   ]) {
     const { env, $ } = await bootLogin({
       lang,
-      tokenOnly: true,
       answers: {
+        'POST /api/login/code': () => jsonResponse({ expires_in: 180 }),
         'POST /api/login/token': () => jsonResponse({ error: 'app_not_registered', code: 'app_not_registered' }, 403),
       },
     });
-    $('token-only-btn').click();
+    $('code').value = '123456';
+    await env.login.submitCode();
     $('token').value = 'rev-tok';
     await env.login.submitToken();
 
@@ -230,12 +230,13 @@ test('refused token clears the field and never stores session or navigates', asy
     ['access_stopped', /access was stopped/],
   ]) {
     const { env, $ } = await bootLogin({
-      tokenOnly: true,
       answers: {
+        'POST /api/login/code': () => jsonResponse({ expires_in: 180 }),
         'POST /api/login/token': () => jsonResponse({ error: code, code }, 401),
       },
     });
-    $('token-only-btn').click();
+    $('code').value = '123456';
+    await env.login.submitCode();
     $('token').value = 'bad-tok';
     await env.login.submitToken();
 
@@ -246,16 +247,11 @@ test('refused token clears the field and never stores session or navigates', asy
   }
 });
 
-test('token_only controls the visibility of the token-only button', async () => {
-  const off = await bootLogin({ tokenOnly: false });
-  assert.equal(off.$('token-only-btn').hidden, true);
-
-  const on = await bootLogin({ tokenOnly: true });
-  assert.equal(on.$('token-only-btn').hidden, false);
-  on.$('token-only-btn').click();
-  assert.equal(on.$('code-form').hidden, true);
-  assert.equal(on.$('token-form').hidden, false);
-  assert.equal(on.$('token-hint').textContent, 'Enter your token.');
+test('the sign-in page has no token-only button and never requests /api/login', async () => {
+  const { calls, $ } = await bootLogin();
+  await settle();
+  assert.equal($('token-only-btn'), null);
+  assert.equal(calls.some((c) => c.url === '/api/login'), false);
 });
 
 test('login_message from sessionStorage is shown once and then removed', async () => {
@@ -311,10 +307,13 @@ test('invalid_body shows wrong-code, wrong-backup or wrong-token text, not faile
 
     const tokenStep = await bootLogin({
       lang,
-      tokenOnly: true,
-      answers: { 'POST /api/login/token': () => jsonResponse({ error: 'invalid', code: 'invalid_body' }, 400) },
+      answers: {
+        'POST /api/login/code': () => jsonResponse({ expires_in: 180 }),
+        'POST /api/login/token': () => jsonResponse({ error: 'invalid', code: 'invalid_body' }, 400),
+      },
     });
-    tokenStep.$('token-only-btn').click();
+    tokenStep.$('code').value = '123456';
+    await tokenStep.env.login.submitCode();
     tokenStep.$('token').value = 'bad-tok';
     await tokenStep.env.login.submitToken();
     assert.equal(tokenStep.$('token-error').textContent, tokenStep.env.i18n.t('login.token.wrong'));
@@ -328,19 +327,18 @@ test('boot ends a leftover session immediately, keeps login_message, and skips l
     ['last_activity', '1700000000000'],
     ['login_message', 'Signed out earlier.'],
   ]);
-  let sessionGoneBeforeConfig = false;
+  let sessionGoneBeforeLogout = false;
   const { calls, $ } = await bootLogin({
     storage,
     answers: {
-      'GET /api/login': () => {
-        sessionGoneBeforeConfig = !storage.has('session') && !storage.has('last_activity');
-        return jsonResponse({ token_only: false });
+      'POST /api/logout': () => {
+        sessionGoneBeforeLogout = !storage.has('session') && !storage.has('last_activity');
+        return jsonResponse({ status: 'ok' });
       },
-      'POST /api/logout': () => jsonResponse({ status: 'ok' }),
     },
   });
 
-  assert.equal(sessionGoneBeforeConfig, true, 'session and last_activity are removed before awaiting');
+  assert.equal(sessionGoneBeforeLogout, true, 'session and last_activity are removed before calling /api/logout');
   assert.equal(storage.has('session'), false);
   assert.equal(storage.has('last_activity'), false);
   assert.equal($('code-error').hidden, false);
@@ -365,7 +363,6 @@ test('a failing leftover /api/logout shows no error and does not stop boot', asy
     const storage = new Map([['session', 'leftover-sess'], ['last_activity', '1700000000000']]);
     const { $ } = await bootLogin({
       storage,
-      tokenOnly: true,
       answers: { 'POST /api/logout': answer },
     });
     await settle();
@@ -373,7 +370,7 @@ test('a failing leftover /api/logout shows no error and does not stop boot', asy
     assert.equal(storage.has('last_activity'), false);
     assert.equal($('code-error').hidden, true);
     assert.equal($('code-error').textContent, '');
-    assert.equal($('token-only-btn').hidden, false, 'boot still completed');
+    assert.equal($('code-form').hidden, false, 'boot still completed');
   }
 });
 
