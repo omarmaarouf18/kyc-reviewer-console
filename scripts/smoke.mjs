@@ -157,7 +157,7 @@ const STUB_ROUTES = {
     latest_version: '1.5.2',
     minimum_supported_version: '1.4.0',
     enforce_minimum_version: false,
-    download_url: 'https://play.google.com/store/apps/details?id=tech.logiclinkeg.app',
+    download_url: 'https://play.google.com/store/apps/details?id=app.waddify',
     revision: 7,
     updated_at: '2026-10-30T08:00:00Z',
   },
