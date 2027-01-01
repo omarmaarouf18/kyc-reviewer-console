@@ -13,7 +13,7 @@ const SERVICE = {
   id: 'svc-555',
   tenant_id: 'tenant-fast-courier',
   name: 'Express Same-Day Delivery',
-  photo_url: 'https://storage.logiclinkeg.tech/services/svc-555.jpg',
+  photo_url: 'https://storage.waddify.net/services/svc-555.jpg',
   is_hidden: true,
   hidden_reason: 'Prohibited items listed in description',
   hidden_by: 'rev-sarah-1',

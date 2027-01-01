@@ -430,7 +430,7 @@ func TestVersion_UpdateForwardsEveryPolicyField(t *testing.T) {
 	t.Cleanup(gatewayServer.Close)
 	p := NewWithAllServices("secret-internal-token", gatewayServer.URL, gatewayServer.URL, gatewayServer.URL, gatewayServer.URL, gatewayServer.URL, gatewayServer.Client())
 
-	body := `{"minimum_supported_version":"1.5.0","latest_version":"1.5.2","download_url":"https://play.google.com/store/apps/details?id=tech.logiclinkeg.app","reason":"Deprecating API v1 endpoints"}`
+	body := `{"minimum_supported_version":"1.5.0","latest_version":"1.5.2","download_url":"https://play.google.com/store/apps/details?id=app.waddify","reason":"Deprecating API v1 endpoints"}`
 	req := httptest.NewRequest(http.MethodPut, "/api/version", strings.NewReader(body))
 	req.Header.Set("X-Reviewer-Token", "tok")
 	rec := httptest.NewRecorder()
@@ -448,7 +448,7 @@ func TestVersion_UpdateForwardsEveryPolicyField(t *testing.T) {
 	if gateway.gotBody["latest_version"] != "1.5.2" || gateway.gotBody["minimum_supported_version"] != "1.5.0" {
 		t.Errorf("policy fields not forwarded: %+v", gateway.gotBody)
 	}
-	if gateway.gotBody["download_url"] != "https://play.google.com/store/apps/details?id=tech.logiclinkeg.app" {
+	if gateway.gotBody["download_url"] != "https://play.google.com/store/apps/details?id=app.waddify" {
 		t.Errorf("download_url not forwarded: %+v", gateway.gotBody)
 	}
 }
